@@ -16,43 +16,57 @@ class LowonganController extends Controller
 {
     public function index()
     {
-        $lowongans = Lowongan::select('*')
-            ->selectRaw("IF(tanggal_berakhir < ?, 'Kadaluwarsa', 'Aktif') as status_lowongan", [Carbon::now()])
-            ->where('tanggal_mulai', '<=', Carbon::now()) // hanya yang sudah mulai
-            ->having('status_lowongan', '=', 'Aktif')
+        $lowongans = Lowongan::openForPublicListing()
             ->orderBy('created_at', 'desc')
             ->get();
 
         return view('user.lowongan-kerja.index', compact('lowongans'));
     }
 
-    public function show($id)
+    public function show(Request $request, $id)
     {
-        $lowongan = $this->findWithApplicationStatus($id);
-        $biodata = Biodata::where('user_id', auth()->id())->first();
+        $lowongan = $this->findWithApplicationStatus($id, $request->query('akses'));
+        $biodata = $request->user() ? Biodata::where('user_id', auth()->id())->first() : null;
 
         $documentCheck = new DocumentCheck();
         $fieldLabels = $documentCheck->getFieldLabels($lowongan->status_sim_b2, $lowongan->status_sio);
 
-        return view('user.lowongan-kerja.show', compact('lowongan', 'biodata', 'fieldLabels'));
+        $response = response()->view('user.lowongan-kerja.show', compact('lowongan', 'biodata', 'fieldLabels'));
+        if ($lowongan->access_token !== null) {
+            if ($lowongan->status_lowongan === 'Aktif') {
+                if ($request->user() === null) {
+                    $request->session()->put('url.intended', $lowongan->detailUrl());
+                } elseif (blank($biodata?->status_pernyataan)) {
+                    $request->session()->put('lowongan.after_biodata', $lowongan->detailUrl());
+                }
+            }
+
+            $response->withHeaders([
+                'Cache-Control' => 'private, no-store',
+                'Referrer-Policy' => 'no-referrer',
+                'X-Robots-Tag' => 'noindex',
+            ]);
+        }
+
+        return $response;
     }
 
     public function store(Request $request)
     {
-        $request->validate(['loker_id' => 'required|integer|exists:lowongan,id']);
+        $request->validate(['loker_id' => 'required|integer']);
+        $lowongan = $this->findWithApplicationStatus($request->loker_id, $request->input('akses'));
         $biodata = Biodata::where('user_id', auth()->id())->firstOrFail();
-        $lowongan = $this->findWithApplicationStatus($request->loker_id);
         if ($lowongan->status_lowongan !== 'Aktif') {
             $message = 'Lowongan belum dibuka atau sudah berakhir.';
             abort_if($request->expectsJson(), 422, $message);
 
             Alert::warning('Peringatan', $message);
-            return redirect()->route('lowongan-kerja.show', $lowongan->id);
+            return redirect()->to($lowongan->detailUrl());
         }
 
         if (auth()->user() && auth()->user()->hasActiveEmploymentStatusLock()) {
             Alert::warning('Peringatan', 'Akun yang tercatat aktif bekerja tidak dapat digunakan untuk memperbarui biodata atau mengirim lamaran baru.');
-            return redirect()->route('lowongan-kerja.show', $request->loker_id);
+            return redirect()->to($lowongan->detailUrl());
         }
 
         $lamaran = Lamaran::where('biodata_id', $biodata->id)->latest()->first();
@@ -120,14 +134,14 @@ class LowonganController extends Controller
         }
 
         Alert::success('Lamaran Anda Sudah Kami Terima', 'Terima kasih telah melamar pekerjaan di perusahaan kami. Kami akan segera memproses lamaran Anda.');
-        return redirect()->back();
+        return $lowongan->access_token !== null ? redirect()->to($lowongan->detailUrl()) : redirect()->back();
     }
 
-    private function findWithApplicationStatus($id): Lowongan
+    private function findWithApplicationStatus($id, mixed $accessToken): Lowongan
     {
         $now = now()->toDateTimeString();
 
-        return Lowongan::selectRaw(
+        $lowongan = Lowongan::selectRaw(
             "*, CASE
                 WHEN tanggal_mulai <= ? AND tanggal_berakhir >= ? THEN 'Aktif'
                 WHEN tanggal_mulai > ? THEN 'Belum Dibuka'
@@ -135,5 +149,11 @@ class LowonganController extends Controller
             END as status_lowongan",
             [$now, $now, $now]
         )->findOrFail($id);
+
+        if ($lowongan->access_token !== null) {
+            abort_unless(is_string($accessToken) && hash_equals($lowongan->access_token, $accessToken), 404);
+        }
+
+        return $lowongan;
     }
 }

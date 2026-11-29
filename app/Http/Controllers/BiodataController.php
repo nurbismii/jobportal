@@ -470,8 +470,11 @@ class BiodataController extends Controller
                 extractSimB2OnlyOCR($biodata);
             }
 
-            Alert::success('success', 'Biodata sudah diperbarui, silakan pilih lowongan dan kirim lamaran');
-            return redirect()->to(route('lowongan-kerja.index'));
+            $lowonganUrl = $request->session()->pull('lowongan.after_biodata');
+            Alert::success('success', $lowonganUrl
+                ? 'Biodata sudah diperbarui, silakan lanjutkan lamaran.'
+                : 'Biodata sudah diperbarui, silakan pilih lowongan dan kirim lamaran');
+            return redirect()->to($lowonganUrl ?? route('lowongan-kerja.index'));
         } catch (\Exception $e) {
             Alert::error('Error', 'Terjadi kesalahan, coba beberapa saat lagi');
             Log::info('BiodataController Store Error: ' . $e->getMessage());

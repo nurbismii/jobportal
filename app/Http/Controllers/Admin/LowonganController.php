@@ -11,6 +11,8 @@ use App\Services\AssessmentLinkService;
 use App\Services\EmploymentStatusRefreshService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use RealRashid\SweetAlert\Facades\Alert;
 
 class LowonganController extends Controller
@@ -26,9 +28,9 @@ class LowonganController extends Controller
     {
         $today = Carbon::now()->toDateTimeString();
 
-        $query = Lowongan::selectRaw("*, IF(tanggal_berakhir < '$today', 'Kadaluwarsa', 'Aktif') as status_lowongan")
+        $query = Lowongan::selectRaw("*, CASE WHEN tanggal_berakhir < ? THEN 'Kadaluwarsa' ELSE 'Aktif' END as status_lowongan", [$today])
             ->withCount('lamarans')
-            ->orderByRaw("IF(tanggal_berakhir < '$today', 1, 0)");
+            ->orderByRaw('CASE WHEN tanggal_berakhir < ? THEN 1 ELSE 0 END', [$today]);
 
         $title = 'Hapus Lowongan!';
         $text = "Kamu yakin ingin menghapus lowongan ini?";
@@ -63,6 +65,7 @@ class LowonganController extends Controller
             'status_sio' => $request->status_sio,
             'tanggal_mulai' => $request->tanggal_mulai,
             'tanggal_berakhir' => $request->tanggal_berakhir,
+            'access_token' => $request->boolean('is_unlisted') ? Str::random(48) : null,
         ]);
 
         Alert::success('Berhasil', 'Lowongan kerja berhasil ditambahkan!');
@@ -79,15 +82,25 @@ class LowonganController extends Controller
     public function update(Request $request, $id)
     {
         $this->validateLowongan($request, false);
-        $lowongan = Lowongan::findOrFail($id);
-        $lowongan->update([
+        $attributes = [
             'nama_lowongan' => $request->nama_lowongan,
             'kualifikasi' => \App\Mail\HrBlastEmail::sanitizeMessage((string) $request->kualifikasi),
             'status_sim_b2' => $request->status_sim_b2,
             'status_sio' => $request->status_sio,
             'tanggal_mulai' => $request->tanggal_mulai,
             'tanggal_berakhir' => $request->tanggal_berakhir,
-        ]);
+        ];
+
+        DB::transaction(function () use ($request, $id, $attributes) {
+            $lowongan = Lowongan::lockForUpdate()->findOrFail($id);
+            $lowongan->fill($attributes);
+            if ($request->has('is_unlisted')) {
+                $lowongan->access_token = $request->boolean('is_unlisted')
+                    ? ($lowongan->access_token ?? Str::random(48))
+                    : null;
+            }
+            $lowongan->save();
+        });
 
         Alert::success('Berhasil', 'Lowongan kerja berhasil diperbarui!');
         return redirect()->route('lowongan.index');
@@ -103,6 +116,7 @@ class LowonganController extends Controller
             'status_sio' => 'required|boolean',
             'tanggal_mulai' => 'required|date',
             'tanggal_berakhir' => 'required|date|after_or_equal:tanggal_mulai',
+            'is_unlisted' => 'sometimes|boolean',
         ]);
     }
 

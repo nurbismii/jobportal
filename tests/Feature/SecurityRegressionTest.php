@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Biodata;
+use App\Models\Lowongan;
 use App\Models\User;
 use App\Services\DocumentCheck\DocumentCheck;
 use App\Services\FallbackMailService;
@@ -44,7 +45,12 @@ class SecurityRegressionTest extends TestCase
         Schema::create('lowongan', function (Blueprint $t) {
             $t->id(); $t->dateTime('tanggal_mulai'); $t->dateTime('tanggal_berakhir'); $t->timestamps();
             $t->string('nama_lowongan')->nullable();
+            $t->unsignedBigInteger('permintaan_tenaga_kerja_id')->nullable();
+            $t->text('kualifikasi')->nullable();
+            $t->boolean('status_sim_b2')->default(false);
+            $t->boolean('status_sio')->default(false);
         });
+        (require database_path('migrations/2026_11_29_000000_add_access_token_to_lowongan_table.php'))->up();
         Schema::create('lamaran', function (Blueprint $t) {
             $t->id(); $t->unsignedBigInteger('biodata_id'); $t->unsignedBigInteger('loker_id');
             $t->integer('status_lamaran'); $t->string('status_proses'); $t->timestamps();
@@ -177,6 +183,134 @@ class SecurityRegressionTest extends TestCase
         $user = $this->account(); $user->email_verified_at = null; $user->save();
         $this->actingAs($user)->post('/lowongan-kerja', [])->assertRedirect();
         $this->assertSame(0, DB::table('lamaran')->count());
+    }
+
+    public function test_unlisted_lowongan_requires_its_link_for_detail_and_submission(): void
+    {
+        $schedule = ['tanggal_mulai' => now()->subHour(), 'tanggal_berakhir' => now()->addHour()];
+        $public = Lowongan::create($schedule + ['nama_lowongan' => 'Operator Publik Sintetis']);
+        $unlisted = Lowongan::create($schedule + [
+            'nama_lowongan' => 'Operator Khusus Sintetis',
+            'access_token' => str_repeat('x', 48),
+        ]);
+
+        Schema::create('pengumuman', fn (Blueprint $table) => $table->timestamps());
+        $hris = Schema::connection('mysql_hris');
+        $hris->create('employees', function (Blueprint $table) {
+            $table->string('status_resign');
+            $table->string('area_kerja');
+        });
+        $hris->create('departemens', fn (Blueprint $table) => $table->integer('perusahaan_id'));
+
+        foreach ([route('beranda'), route('lowongan-kerja.index')] as $url) {
+            $this->get($url)->assertOk()->assertSee($public->nama_lowongan)->assertDontSee($unlisted->nama_lowongan);
+        }
+        $this->getJson('/api/lowongan-by-ptk')->assertExactJson([
+            ['id' => $public->id, 'nama_lowongan' => $public->nama_lowongan],
+        ]);
+        $this->get($public->detailUrl())->assertOk();
+
+        $regularUrl = route('lowongan-kerja.show', $unlisted->id);
+        $this->get($regularUrl)->assertNotFound();
+        $this->get($regularUrl . '?akses=salah')->assertNotFound();
+        $this->get($regularUrl . '?akses[]=salah')->assertNotFound();
+        $this->get($unlisted->detailUrl())->assertOk()->assertSee($unlisted->nama_lowongan)
+            ->assertHeader('X-Robots-Tag', 'noindex')->assertHeader('Referrer-Policy', 'no-referrer');
+
+        $user = $this->account();
+        $profile = array_fill_keys([
+            'no_telp', 'no_kk', 'no_npwp', 'jenis_kelamin', 'tempat_lahir', 'tanggal_lahir',
+            'agama', 'vaksin', 'provinsi', 'kabupaten', 'kecamatan', 'kelurahan', 'alamat',
+            'kode_pos', 'rt', 'rw', 'golongan_darah', 'tinggi_badan', 'berat_badan', 'pendidikan_terakhir',
+            'nama_instansi', 'jurusan', 'nilai_ipk', 'tahun_lulus', 'nama_ayah', 'nama_ibu',
+            'status_pernikahan', 'nama_kontak_darurat', 'no_telepon_darurat', 'status_hubungan',
+        ], 'isi') + ['sim_b_2' => null];
+        Schema::table('biodata', function (Blueprint $table) use ($profile) {
+            foreach (array_keys($profile) as $field) {
+                $table->string($field)->nullable();
+            }
+        });
+        $biodata = $this->biodata($user);
+        $biodata->update($profile);
+        Schema::create('syarat_ketentuan', function (Blueprint $table) {
+            $table->id();
+            $table->text('syarat_ketentuan');
+        });
+        DB::table('syarat_ketentuan')->insert(['syarat_ketentuan' => 'Syarat sintetis']);
+
+        $this->post(route('login'), ['email' => $user->email, 'password' => 'secret123'])
+            ->assertRedirect($unlisted->detailUrl());
+        $this->get($unlisted->detailUrl())->assertOk()->assertSee('Setujui Syarat Dulu');
+        $this->post(route('biodata.store'), ['menyetujui_syarat' => '1'])->assertRedirect($unlisted->detailUrl());
+        $this->get($unlisted->detailUrl())->assertOk()->assertSee('Lamar Posisi Ini')->assertSee($unlisted->access_token);
+
+        $this->mock(DocumentCheck::class, fn ($mock) => $mock->shouldReceive('checkDocument')->once()->andReturnNull());
+        $form = route('lowongan-kerja.store');
+        $application = ['loker_id' => $unlisted->id];
+        $this->postJson($form, $application)->assertNotFound();
+        $this->postJson($form, $application + ['akses' => 'salah'])->assertNotFound();
+        $this->assertDatabaseCount('lamaran', 0);
+
+        $this->post($form, $application + ['akses' => $unlisted->access_token])->assertRedirect($unlisted->detailUrl());
+        $this->assertDatabaseHas('lamaran', ['loker_id' => $unlisted->id, 'biodata_id' => $biodata->id]);
+
+        $this->travel(2)->hours();
+        $this->postJson($form, $application + ['akses' => $unlisted->access_token])->assertUnprocessable();
+        $this->get($unlisted->detailUrl())->assertOk()->assertSee('Pendaftaran untuk posisi ini sudah ditutup.');
+    }
+
+    public function test_authorized_hr_can_hide_and_publish_a_lowongan(): void
+    {
+        Schema::create('permintaan_tenaga_kerja', function (Blueprint $table) {
+            $table->id();
+            $table->string('status_ptk')->nullable();
+            $table->timestamps();
+        });
+        $ptkId = DB::table('permintaan_tenaga_kerja')->insertGetId(['status_ptk' => 'Selesai']);
+        $input = [
+            'ptk_id' => $ptkId,
+            'nama_lowongan' => 'Operator Sintetis',
+            'kualifikasi' => '<p>Uji lowongan</p>',
+            'status_sim_b2' => '0',
+            'status_sio' => '0',
+            'tanggal_mulai' => now()->subHour()->toDateTimeString(),
+            'tanggal_berakhir' => now()->addHour()->toDateTimeString(),
+        ];
+        $admin = $this->account()->forceFill(['role' => 'admin']);
+        $this->actingAs($admin)->get(route('lowongan.create'))->assertOk()->assertSee('Visibilitas Lowongan');
+        $this->post(route('lowongan.store'), $input + ['is_unlisted' => '1'])->assertRedirect();
+        $lowongan = Lowongan::sole();
+        $oldToken = $lowongan->access_token;
+        $this->assertSame(48, strlen($oldToken));
+        $this->get(route('lowongan.index'))->assertOk()->assertSee('Salin Tautan')->assertSee($lowongan->detailUrl());
+        $this->getJson('/api/lowongan-by-ptk/' . $ptkId)->assertExactJson([
+            ['id' => $lowongan->id, 'nama_lowongan' => $lowongan->nama_lowongan],
+        ]);
+
+        $viewer = $this->account(2)->forceFill(['role' => 'manager', 'module_permissions' => ['lowongan' => ['view']]]);
+        $edit = route('lowongan.edit', $lowongan->id);
+        $update = route('lowongan.update', $lowongan->id);
+        $this->actingAs($viewer)->patch($update, $input + ['is_unlisted' => '0'])->assertForbidden();
+        $this->assertSame($oldToken, $lowongan->refresh()->access_token);
+
+        $this->actingAs($admin)->get($edit)->assertOk()->assertSee('Visibilitas Lowongan');
+        $this->from($edit)->patch($update, $input + ['is_unlisted' => ['1']])
+            ->assertRedirect($edit)->assertSessionHasErrors('is_unlisted');
+        $this->get($edit)->assertOk()->assertSee('visibilitas-lowongan-error');
+
+        $this->patch($update, $input + ['is_unlisted' => '1'])->assertRedirect(route('lowongan.index'));
+        $this->patch($update, $input)->assertRedirect(route('lowongan.index'));
+        $this->assertSame($oldToken, $lowongan->refresh()->access_token);
+        $this->patch($update, $input + ['is_unlisted' => '0'])->assertRedirect(route('lowongan.index'));
+        $this->assertNull($lowongan->refresh()->access_token);
+        $regularUrl = $lowongan->detailUrl();
+        $this->get($regularUrl)->assertOk();
+        $this->get(route('lowongan-kerja.index'))->assertOk()->assertSee($lowongan->nama_lowongan);
+
+        $this->patch($update, $input + ['is_unlisted' => '1'])->assertRedirect(route('lowongan.index'));
+        $this->assertNotSame($oldToken, $lowongan->refresh()->access_token);
+        $this->get($regularUrl . '?akses=' . $oldToken)->assertNotFound();
+        $this->get($lowongan->detailUrl())->assertOk();
     }
 
     public function test_documents_require_ownership_and_legacy_files_remain_readable(): void

@@ -10,7 +10,6 @@ use App\Models\Pengumuman;
 use App\Models\User;
 use App\Services\PasFotoApdService;
 use App\Services\Vhire\PkwtContractService;
-use Carbon\Carbon;
 use Illuminate\Support\Facades\Schema;
 
 class BerandaController extends Controller
@@ -22,10 +21,7 @@ class BerandaController extends Controller
 
         $step = calcutaionStep(auth()->user()->biodata ?? null);
 
-        $lowongans = Lowongan::select('*')
-            ->selectRaw("IF(tanggal_berakhir < ?, 'Kadaluwarsa', 'Aktif') as status_lowongan", [Carbon::now()])
-            ->where('tanggal_mulai', '<=', Carbon::now()) // hanya yang sudah mulai
-            ->having('status_lowongan', '=', 'Aktif')
+        $lowongans = Lowongan::openForPublicListing()
             ->orderBy('created_at', 'desc')
             ->take(6)
             ->get();

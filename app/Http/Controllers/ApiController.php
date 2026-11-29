@@ -126,11 +126,15 @@ class ApiController extends Controller
         return response()->json($divisi);
     }
 
-    public function getLowongan($ptk_id = null)
+    public function getLowongan(Request $request, $ptk_id = null)
     {
-        $query = \App\Models\Lowongan::select('id', 'nama_lowongan')->where('permintaan_tenaga_kerja_id', $ptk_id)->get();
+        $query = \App\Models\Lowongan::select('id', 'nama_lowongan')->where('permintaan_tenaga_kerja_id', $ptk_id);
+        $user = $request->user();
+        if ((int) $user?->status_akun !== 1 || ! $user->hasModulePermission('dashboard')) {
+            $query->publiclyListed();
+        }
 
-        return response()->json($query);
+        return response()->json($query->get());
     }
 
     // OCR SPACE SIM B2 V2

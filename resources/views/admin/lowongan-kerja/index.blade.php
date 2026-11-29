@@ -104,8 +104,28 @@
                                     <i class="fa fa-times-circle"></i> Nonaktif
                                 </span>
                                 @endif
+                                @if($data->access_token !== null)
+                                <span class="badge badge-info">Khusus tautan</span>
+                                @else
+                                <span class="badge badge-secondary">Publik</span>
+                                @endif
                             </div>
                             <div class="mt-auto">
+                                @if($data->access_token !== null)
+                                <div class="mb-2">
+                                    <label for="tautan-lowongan-{{ $data->id }}" class="sr-only">Tautan {{ $data->nama_lowongan }}</label>
+                                    <div class="input-group input-group-sm">
+                                        <input type="text" id="tautan-lowongan-{{ $data->id }}" class="form-control"
+                                            value="{{ $data->detailUrl() }}" readonly>
+                                        <div class="input-group-append">
+                                            <button type="button" class="btn btn-outline-primary" data-copy-target="tautan-lowongan-{{ $data->id }}">
+                                                Salin Tautan
+                                            </button>
+                                        </div>
+                                    </div>
+                                    <small id="tautan-lowongan-{{ $data->id }}-status" class="text-muted" role="status"></small>
+                                </div>
+                                @endif
                                 @if(auth()->user()->canAccessAdminRoute('directToLamaran'))
                                 <a href="{{ route('directToLamaran', $data->id) }}" class="btn btn-secondary btn-sm btn-block mb-2">
                                     <i class="fas fa-list mr-1"></i> Pelamar
@@ -193,5 +213,24 @@
         </div>
     </div>
 </div>
+
+@push('scripts')
+<script>
+    document.querySelectorAll('[data-copy-target]').forEach(button => {
+        button.addEventListener('click', async () => {
+            const input = document.getElementById(button.dataset.copyTarget);
+            const status = document.getElementById(input.id + '-status');
+            try {
+                await navigator.clipboard.writeText(input.value);
+                status.textContent = 'Tautan tersalin.';
+            } catch {
+                input.focus();
+                input.select();
+                status.textContent = 'Tautan dipilih. Silakan salin dari kolom di atas.';
+            }
+        });
+    });
+</script>
+@endpush
 
 @endsection

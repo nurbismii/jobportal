@@ -2,6 +2,10 @@
 
 @section('content-admin')
 
+@php
+    $input = array_filter(session()->getOldInput(), 'is_scalar');
+@endphp
+
 @push('styles')
 <link href="https://cdn.jsdelivr.net/npm/quill@2.0.2/dist/quill.snow.css" rel="stylesheet" />
 <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
@@ -70,6 +74,15 @@
 
             <form action="{{ route('lowongan.store') }}" method="POST" data-permission-allowed="{{ auth()->user()->canAccessAdminRoute('lowongan.store') ? '1' : '0' }}">
                 @csrf
+                @if($errors->any())
+                <div class="alert alert-danger" role="alert">
+                    <ul class="mb-0">
+                        @foreach($errors->all() as $error)
+                        <li>{{ $error }}</li>
+                        @endforeach
+                    </ul>
+                </div>
+                @endif
                 <div class="card shadow mb-3">
                     <div class="card-header py-3 d-flex flex-row align-items-center justify-content-between">
                         <h6 class="m-0 font-weight-bold text-primary">Data Permintaan Tenaga Kerja</h6>
@@ -77,7 +90,7 @@
                     <div class="card-body">
                         <div class="row g-3">
                             <div class="col-md-12 mb-3">
-                                <label for="ptk">Pilih Permintaan Tenaga Kerja
+                                <label for="ptk_id">Pilih Permintaan Tenaga Kerja
                                     <span class="text-danger">*</span>
                                 </label>
                                 <select class="form-control ptk-select" name="ptk_id" id="ptk_id" required>
@@ -89,7 +102,7 @@
                                     <optgroup label="{{ $items->first()->departemen->departemen }}">
                                         @foreach($items as $ptk)
                                         <option
-                                            value="{{ $ptk->id }}"
+                                            value="{{ $ptk->id }}" @selected((string) ($input['ptk_id'] ?? '') === (string) $ptk->id)
                                             data-no_surat="{{ $ptk->no_surat_ptk }}"
                                             data-departemen="{{ optional($ptk->departemen)->departemen }}"
                                             data-divisi="{{ count($ptk->rincian_permintaan) > 1 ? 'Lihat detail PTK' : (optional($ptk->divisi)->nama_divisi ?? '-') }}"
@@ -157,7 +170,7 @@
                                 <label for="nama-lowongan">Nama Lowongan Kerja
                                     <span class="text-danger">*</span>
                                 </label>
-                                <input type="text" name="nama_lowongan" id="nama-lowongan" class="form-control" required>
+                                <input type="text" name="nama_lowongan" id="nama-lowongan" class="form-control" value="{{ $input['nama_lowongan'] ?? '' }}" required>
                             </div>
                             <div class="col-12 col-md-6 mb-3">
                                 <label for="status-sim">Status SIM B2
@@ -165,8 +178,8 @@
                                 </label>
                                 <select name="status_sim_b2" id="status-sim" class="form-control" required>
                                     <option value="">Pilih status sim B2</option>
-                                    <option value="1">Dibutuhkan</option>
-                                    <option value="0">Tidak dibutuhkan</option>
+                                    <option value="1" @selected((string) ($input['status_sim_b2'] ?? '') === '1')>Dibutuhkan</option>
+                                    <option value="0" @selected((string) ($input['status_sim_b2'] ?? '') === '0')>Tidak dibutuhkan</option>
                                 </select>
                             </div>
                         </div>
@@ -177,23 +190,24 @@
                                 </label>
                                 <select name="status_sio" id="status-sio" class="form-control" required>
                                     <option value="">Pilih status SIO</option>
-                                    <option value="1">Dibutuhkan</option>
-                                    <option value="0">Tidak dibutuhkan</option>
+                                    <option value="1" @selected((string) ($input['status_sio'] ?? '') === '1')>Dibutuhkan</option>
+                                    <option value="0" @selected((string) ($input['status_sio'] ?? '') === '0')>Tidak dibutuhkan</option>
                                 </select>
                             </div>
+                            @include('admin.lowongan-kerja._visibility', ['unlisted' => 0])
                         </div>
                         <div class="row g-3">
                             <div class="col-12 col-md-6 mb-3">
                                 <label for="tanggal-mulai">Tanggal Mulai
                                     <span class="text-danger">*</span>
                                 </label>
-                                <input type="datetime-local" name="tanggal_mulai" id="tanggal-mulai" class="form-control" required>
+                                <input type="datetime-local" name="tanggal_mulai" id="tanggal-mulai" class="form-control" value="{{ $input['tanggal_mulai'] ?? '' }}" required>
                             </div>
                             <div class="col-12 col-md-6 mb-3">
                                 <label for="tanggal-berakhir">Tanggal Berakhir
                                     <span class="text-danger">*</span>
                                 </label>
-                                <input type="datetime-local" name="tanggal_berakhir" id="tanggal-berakhir" class="form-control" required>
+                                <input type="datetime-local" name="tanggal_berakhir" id="tanggal-berakhir" class="form-control" value="{{ $input['tanggal_berakhir'] ?? '' }}" required>
                             </div>
 
                             <div class="col-md-12 mb-3">
@@ -201,7 +215,7 @@
                                     <span class="text-danger">*</span>
                                 </label>
                                 <div id="quill-editor" class="mb-3 quill-mobile"></div>
-                                <textarea rows="3" class="mb-3 d-none" name="kualifikasi" id="quill-editor-area"></textarea>
+                                <textarea rows="3" class="mb-3 d-none" name="kualifikasi" id="quill-editor-area">{{ \App\Mail\HrBlastEmail::sanitizeMessage((string) ($input['kualifikasi'] ?? '')) }}</textarea>
 
                             </div>
                         </div>
@@ -230,6 +244,7 @@
                 theme: 'snow'
             });
             var quillEditor = document.getElementById('quill-editor-area');
+            editor.root.innerHTML = quillEditor.value;
             editor.on('text-change', function() {
                 quillEditor.value = editor.root.innerHTML;
             });
@@ -262,7 +277,7 @@
             } else {
                 $('#laporan-singkat').addClass('d-none');
             }
-        });
+        }).trigger('change');
     });
 </script>
 @endpush

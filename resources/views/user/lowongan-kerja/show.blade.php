@@ -158,6 +158,9 @@ $hasApprovedTerms = $biodata && filled($biodata->status_pernyataan);
                 <div class="modal-body">
                     <p class="text-primary fw-bold">Kamu yakin ingin melamar posisi {{ $lowongan->nama_lowongan }}?</p>
                     <input type="hidden" name="loker_id" value="{{ $lowongan->id }}" readonly>
+                    @if($lowongan->access_token !== null)
+                    <input type="hidden" name="akses" value="{{ $lowongan->access_token }}">
+                    @endif
                     <input type="hidden" name="biodata_id" value="{{ $biodata->id ?? '' }}" readonly>
                 </div>
                 <div class="modal-footer">
