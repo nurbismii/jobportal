@@ -46,7 +46,7 @@ return [
         'edit' => 'update', 'update' => 'update', 'autoUpdate' => 'update',
         'updateStatusAkun' => 'update', 'updateStatusMassal' => 'update', 'importStatusLamaran' => 'update',
         'refreshDataPelamar' => 'update', 'storeCandidates' => 'update', 'deactivate' => 'update',
-        'updatePin' => 'update', 'extendExpiry' => 'update', 'updateVisibility' => 'update',
+        'updatePin' => 'update', 'updateExpiry' => 'update', 'updateVisibility' => 'update',
         'bulkUpdateVisibility' => 'update', 'rematch' => 'update', 'retrySignatureSync' => 'update',
         'approve' => 'update', 'reject' => 'update', 'bulkAction' => 'update',
         'destroy' => 'delete', 'adminDestroy' => 'delete',

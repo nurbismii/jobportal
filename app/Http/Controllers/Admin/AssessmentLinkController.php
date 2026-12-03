@@ -8,7 +8,9 @@ use App\Http\Requests\Admin\AddAssessmentLinkCandidatesRequest;
 use App\Models\AssessmentLink;
 use App\Models\Lamaran;
 use App\Services\AssessmentLinkService;
+use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 use RealRashid\SweetAlert\Facades\Alert;
@@ -99,6 +101,10 @@ class AssessmentLinkController extends Controller
                 ->values());
         }
 
+        if ($assessmentLink->trashed()) {
+            return view('admin.assessment-links.show', ['link' => $assessmentLink, 'eligibility' => $eligibility]);
+        }
+
         $candidateSearch = trim((string) request('candidate_search'));
         $eligibleLamarans = Lamaran::query()
             ->with(['biodata.user', 'lowongan'])
@@ -115,6 +121,22 @@ class AssessmentLinkController extends Controller
             ->withQueryString();
 
         return view('admin.assessment-links.show', compact('eligibleLamarans', 'candidateSearch', 'eligibility') + ['link' => $assessmentLink]);
+    }
+
+    public function edit(AssessmentLink $assessmentLink)
+    {
+        return view('admin.assessment-links.edit', ['link' => $assessmentLink]);
+    }
+
+    public function destroy(AssessmentLink $assessmentLink)
+    {
+        AssessmentLink::whereKey($assessmentLink->id)->update([
+            'is_active' => false,
+            'deleted_at' => now('Asia/Makassar'),
+        ]);
+        Alert::success('Berhasil', 'Link asesmen dihapus dan akses publik ditutup.');
+
+        return redirect()->route('assessment-links.index');
     }
 
     public function storeCandidates(AddAssessmentLinkCandidatesRequest $request, AssessmentLink $assessmentLink, AssessmentLinkService $assessmentLinkService)
@@ -167,7 +189,7 @@ class AssessmentLinkController extends Controller
 
     public function updatePin(\App\Http\Requests\Admin\UpdateAssessmentLinkPinRequest $request, AssessmentLink $assessmentLink)
     {
-        \Illuminate\Support\Facades\DB::transaction(function () use ($request, $assessmentLink) {
+        DB::transaction(function () use ($request, $assessmentLink) {
             $link = AssessmentLink::whereKey($assessmentLink->id)->lockForUpdate()->firstOrFail();
             $link->update([
                 'pin_hash' => \Illuminate\Support\Facades\Hash::make($request->validated('pin')),
@@ -180,16 +202,29 @@ class AssessmentLinkController extends Controller
         return redirect()->route('assessment-links.show', $assessmentLink);
     }
 
-    public function extendExpiry(\Illuminate\Http\Request $request, AssessmentLink $assessmentLink)
+    public function updateExpiry(Request $request, AssessmentLink $assessmentLink)
     {
-        abort_unless($assessmentLink->isDocumentOnly() && $assessmentLink->is_active, 403);
-        $data = $request->validate(['expires_on' => ['required', 'date_format:Y-m-d', 'after_or_equal:today']]);
-        $expiry = Carbon::createFromFormat('!Y-m-d', $data['expires_on'], 'Asia/Makassar')->endOfDay();
-        if ($assessmentLink->expires_at && $expiry->lte($assessmentLink->expires_at)) {
-            return back()->withErrors(['expires_on' => 'Tanggal baru harus melewati masa berlaku sebelumnya.']);
-        }
-        $assessmentLink->update(['expires_at' => $expiry]);
-        Alert::success('Berhasil', 'Masa berlaku diperpanjang. URL dan PIN tetap sama.');
+        DB::transaction(function () use ($request, $assessmentLink) {
+            $link = AssessmentLink::whereKey($assessmentLink->id)->lockForUpdate()->firstOrFail();
+            abort_unless($link->is_active, 403);
+
+            $data = $request->validate(
+                ['expires_on' => ['required', 'date_format:Y-m-d', 'after_or_equal:today']],
+                [
+                    'expires_on.required' => 'Pilih tanggal kedaluwarsa.',
+                    'expires_on.date_format' => 'Masukkan tanggal yang valid.',
+                    'expires_on.after_or_equal' => 'Tanggal kedaluwarsa harus hari ini atau setelahnya.',
+                ]
+            );
+            $expiry = Carbon::createFromFormat('!Y-m-d', $data['expires_on'], 'Asia/Makassar')->endOfDay();
+
+            if ($link->isDocumentOnly() && $link->expires_at && $expiry->lte($link->expires_at)) {
+                throw ValidationException::withMessages(['expires_on' => 'Tanggal baru harus melewati masa berlaku sebelumnya.']);
+            }
+
+            $link->update(['expires_at' => $expiry]);
+        });
+        Alert::success('Berhasil', 'Tanggal kedaluwarsa link berhasil disimpan.');
 
         return redirect()->route('assessment-links.show', $assessmentLink);
     }

@@ -71,7 +71,12 @@ class AssessmentDocumentController extends Controller
             'name' => ['required', 'string', 'max:150', 'regex:/^[\pL\pN][\pL\pN ._()-]*$/u',
                 Rule::unique('assessment_document_folders')->where('assessment_link_id', $link->id)],
         ]);
-        $folder = AssessmentDocumentFolder::create(['assessment_link_id' => $link->id, 'name' => $data['name']]);
+        $folder = DB::transaction(function () use ($link, $data) {
+            $lockedLink = AssessmentLink::whereKey($link->id)->lockForUpdate()->firstOrFail();
+            abort_unless($lockedLink->isAccessibleAt(now()), 404);
+
+            return AssessmentDocumentFolder::create(['assessment_link_id' => $lockedLink->id, 'name' => $data['name']]);
+        });
 
         return redirect()->route('assessment-documents.index', ['token' => $link->public_token] + ($link->isDocumentOnly() ? ['folder_id' => $folder->id] : []))
             ->with('success', 'Folder berhasil dibuat. Mulai dengan mengunggah daftar hadir.');

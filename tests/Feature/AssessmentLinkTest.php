@@ -124,17 +124,83 @@ class AssessmentLinkTest extends TestCase
         $this->actingAs($admin)->patch(route('assessment-links.expiry', $link), ['expires_on' => now()->addMonths(3)->toDateString()])->assertRedirect('/');
     }
 
-    public function test_detail_loads_confirmation_library_without_a_flash_alert(): void
+    public function test_assessment_pages_load_confirmation_library_without_a_flash_alert(): void
     {
         config(['sweetalert.alwaysLoadJS' => false, 'sweetalert.neverLoadJS' => false]);
         $admin = User::create(['name' => 'Admin', 'email' => 'confirm@example.test', 'password' => 'secret', 'role' => 'admin', 'status_akun' => 1]);
         $link = app(AssessmentLinkService::class)->create(['assessment_type' => 'mcu', 'pin' => '123456'], [], $admin->id);
         session()->forget(['alert.config', 'alert.delete']);
 
-        $response = $this->actingAs($admin)->get(route('assessment-links.show', $link));
-        $response->assertOk()->assertSeeInOrder(['vendor/sweetalert/sweetalert.all.js', 'Swal.fire('], false);
-        $this->assertSame(1, substr_count($response->getContent(), 'vendor/sweetalert/sweetalert.all.js'));
+        $this->actingAs($admin);
+        foreach ([route('assessment-links.index'), route('assessment-links.show', $link)] as $url) {
+            $response = $this->get($url)->assertOk()
+                ->assertSeeInOrder(['vendor/sweetalert/sweetalert.all.js', 'Swal.fire('], false);
+            $this->assertSame(1, substr_count($response->getContent(), 'vendor/sweetalert/sweetalert.all.js'));
+        }
         $this->assertFileExists(public_path('vendor/sweetalert/sweetalert.all.js'));
+    }
+
+    public function test_health_expiry_can_be_set_at_creation_and_edited_without_rotating_pin_or_token(): void
+    {
+        $now = now('Asia/Makassar')->startOfDay()->addHours(10);
+        $this->travelTo($now);
+        $admin = User::create(['name' => 'HR', 'email' => 'health-expiry@example.test', 'password' => 'secret', 'role' => 'admin', 'status_akun' => 1]);
+        $lamaran = $this->createLamaranForAssessment('Tes Kesehatan');
+        $initialDate = $now->copy()->addWeek()->toDateString();
+        $newDate = $now->copy()->addDays(2)->toDateString();
+
+        $this->actingAs($admin)->post(route('assessment-links.store'), [
+            'assessment_type' => 'kesehatan', 'pin' => '123456', 'expires_on' => $initialDate, 'selected_ids' => [$lamaran->id],
+        ])->assertSessionHasNoErrors()->assertRedirect(route('assessment-links.index'));
+        $link = AssessmentLink::query()->sole();
+        $this->assertSame($initialDate.' 23:59:59', $link->expires_at->toDateTimeString());
+        $editUrl = route('assessment-links.edit', $link);
+        $expiryUrl = route('assessment-links.expiry', $link);
+
+        $this->get($editUrl)->assertOk()->assertSee('Tanggal kedaluwarsa')->assertSee('Simpan PIN baru');
+        $this->from($editUrl)->patch($expiryUrl, ['expires_on' => $now->copy()->subDay()->toDateString()])
+            ->assertRedirect($editUrl)->assertSessionHasErrors('expires_on');
+        $this->assertSame($initialDate, $link->fresh()->expires_at->toDateString());
+
+        $this->patch($expiryUrl, ['expires_on' => $newDate])
+            ->assertSessionHasNoErrors()->assertRedirect(route('assessment-links.show', $link));
+        $updated = $link->fresh();
+        $this->assertSame($newDate.' 23:59:59', $updated->expires_at->toDateTimeString());
+        $this->assertSame($link->public_token, $updated->public_token);
+        $this->assertSame($link->pin_hash, $updated->pin_hash);
+        $this->assertSame($lamaran->id, $updated->candidates()->sole()->lamaran_id);
+
+        $publicUrl = route('assessment-links.public.show', $link->public_token);
+        $this->travelTo(Carbon::parse($newDate.' 23:59:58', 'Asia/Makassar'));
+        $this->get($publicUrl)->assertOk();
+        $this->travel(2)->seconds();
+        $this->get($publicUrl)->assertNotFound();
+    }
+
+    public function test_deleting_a_link_revokes_public_access_and_preserves_candidate_history(): void
+    {
+        $admin = User::create(['name' => 'HR', 'email' => 'delete-link@example.test', 'password' => 'secret', 'role' => 'admin', 'status_akun' => 1]);
+        $link = $this->createHealthAssessmentLink($admin, 'delete-health-link');
+        $candidate = $link->candidates()->create(['lamaran_id' => $this->createLamaranForAssessment('Tes Kesehatan')->id]);
+        $service = app(AssessmentLinkService::class);
+        $service->saveResult($candidate, ['health_status' => 'Sehat'], 'Catatan tes sintetis', Request::create('/assessment', 'POST'));
+
+        $this->actingAs($admin)->withSession(['assessment_link_access.'.$link->id => true]);
+        $this->delete(route('assessment-links.destroy', $link))->assertRedirect(route('assessment-links.index'));
+        $this->assertSoftDeleted($link);
+        $this->assertFalse(AssessmentLink::withTrashed()->findOrFail($link->id)->is_active);
+        $this->get(route('assessment-links.index'))->assertOk()->assertDontSee(route('assessment-links.show', $link));
+        $this->get(route('assessment-links.show', $link))->assertOk()->assertSee('Link ini telah dihapus')
+            ->assertSee('Catatan tes sintetis')->assertDontSee('Tambah kandidat');
+        $this->get(route('assessment-links.edit', $link))->assertNotFound();
+        $this->delete(route('assessment-links.destroy', $link))->assertNotFound();
+
+        $this->get(route('assessment-links.public.show', $link->public_token))->assertNotFound();
+        $this->post(route('assessment-links.public.results.store', [$link->public_token, $candidate]), [
+            'values' => ['health_status' => 'Tidak Sehat'],
+        ])->assertNotFound();
+        $this->assertSame('eligible', $service->eligibilityStatus($candidate->fresh()));
+        $this->assertSame(1, $candidate->audits()->count());
     }
 
     protected function setUp(): void
@@ -173,6 +239,7 @@ class AssessmentLinkTest extends TestCase
         (new \CreateAssessmentLinkTables())->up();
         (require database_path('migrations/2026_09_14_030000_add_pin_version_to_assessment_links.php'))->up();
         (require database_path('migrations/2026_09_14_020000_add_encrypted_pin_to_assessment_links.php'))->up();
+        (require database_path('migrations/2026_12_03_000000_add_soft_deletes_to_assessment_links.php'))->up();
     }
 
     public function test_assessment_link_persists_schema_accessibility_and_candidate_lamaran_relation()

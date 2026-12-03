@@ -12,11 +12,19 @@
         @endif
         <div class="small text-muted">{{ $link->type_label }} · dibuat oleh {{ optional($link->creator)->name ?: '-' }}</div>
     </div>
-    @if(auth()->user()->canAccessAdminRoute('assessment-links.index'))
-    <a href="{{ route('assessment-links.index') }}" class="btn btn-secondary btn-sm mt-2 mt-md-0">Kembali</a>
-    @endif
+    <div class="d-flex flex-wrap mt-2 mt-md-0">
+        @if(!$link->trashed() && auth()->user()->canAccessAdminRoute('assessment-links.edit'))
+        <a href="{{ route('assessment-links.edit', $link) }}" class="btn btn-primary btn-sm mr-2">Edit Link</a>
+        @endif
+        @if(auth()->user()->canAccessAdminRoute('assessment-links.index'))
+        <a href="{{ route('assessment-links.index') }}" class="btn btn-secondary btn-sm">Kembali</a>
+        @endif
+    </div>
 </div>
 
+@if($link->trashed())
+<div class="alert alert-secondary" role="status">Link ini telah dihapus. Hasil kandidat dan dokumen masih dapat ditinjau.</div>
+@else
 <div class="card shadow mb-3">
     <div class="card-body">
         <div class="row">
@@ -37,8 +45,8 @@
                 @endif
             </div>
             <div class="col-md-4 mb-2">
-                <div>Kedaluwarsa: {{ optional($link->expires_at)->format('d-m-Y H:i') ?: '-' }}</div>
-                <div>Status: @if(!$link->is_active) Nonaktif @elseif($expired) Kadaluwarsa @else Aktif @endif</div>
+                <div>Kedaluwarsa: {{ $link->expires_at ? $link->expires_at->format('d-m-Y H:i').' WITA' : '-' }}</div>
+                <div>Status: @if(!$link->is_active) Nonaktif @elseif($expired) Kedaluwarsa @else Aktif @endif</div>
                 @if($link->is_active)
                 <form id="deactivateAssessmentLinkForm" method="POST" action="{{ route('assessment-links.deactivate', $link) }}" class="mt-2" data-permission-allowed="{{ auth()->user()->canAccessAdminRoute('assessment-links.deactivate') ? '1' : '0' }}">@csrf<button type="button" class="btn btn-danger btn-sm" data-deactivate-link>Nonaktifkan link</button></form>
                 @endif
@@ -46,45 +54,10 @@
         </div>
     </div>
 </div>
-
-<div class="card shadow mb-3">
-    <div class="card-body">
-        <h3 class="h6">Ubah PIN asesmen</h3>
-        <p class="small text-muted">URL tetap sama. Setelah disimpan, pihak klinik harus memasukkan PIN baru. Status dan masa berlaku link tidak berubah.</p>
-        <form method="POST" action="{{ route('assessment-links.pin.update', $link) }}" id="updatePinForm" data-permission-allowed="{{ auth()->user()->canAccessAdminRoute('assessment-links.pin.update') ? '1' : '0' }}">
-            @csrf @method('PATCH')
-            <div class="row">
-                @foreach(['pin' => 'PIN baru', 'pin_confirmation' => 'Konfirmasi PIN baru'] as $field => $label)
-                <div class="col-md-6 mb-3"><label for="update-{{ $field }}">{{ $label }}</label>
-                    <div class="input-group"><input id="update-{{ $field }}" name="{{ $field }}" type="password" class="form-control" required minlength="6" maxlength="32" autocomplete="new-password" spellcheck="false" autocapitalize="none">
-                        <div class="input-group-append"><button type="button" class="btn btn-outline-secondary" data-toggle-pin aria-controls="update-{{ $field }}" aria-pressed="false" aria-label="Tampilkan {{ $label }}">Tampilkan</button></div>
-                    </div>
-                </div>
-                @endforeach
-            </div>
-            @error('pin')<p class="text-danger" role="alert">{{ $message }}</p>@enderror
-            <button type="submit" class="btn btn-primary">Simpan PIN baru</button>
-        </form>
-    </div>
-</div>
-
-@if($link->isDocumentOnly() && $link->is_active)
-<div class="card shadow mb-3">
-    <div class="card-body">
-        <h3 class="h6">Perpanjang masa berlaku link klinik</h3>
-        <p class="small text-muted">URL dan PIN tetap sama. Gunakan folder / batch baru untuk setiap periode pemeriksaan.</p>
-        <form method="POST" action="{{ route('assessment-links.expiry', $link) }}" data-permission-allowed="{{ auth()->user()->canAccessAdminRoute('assessment-links.expiry') ? '1' : '0' }}">
-            @csrf @method('PATCH')
-            <label for="expiresOn">Berlaku sampai</label>
-            <input id="expiresOn" name="expires_on" type="date" class="form-control mb-2" value="{{ old('expires_on') }}" min="{{ now('Asia/Makassar')->toDateString() }}" required>
-            @error('expires_on')<p class="text-danger">{{ $message }}</p>@enderror
-            <button class="btn btn-primary" type="submit">Perpanjang link</button>
-        </form>
-    </div>
-</div>
 @endif
 
 @unless($link->isDocumentOnly())
+@unless($link->trashed())
 <div class="card shadow mb-3">
     <div class="card-header d-flex flex-wrap justify-content-between align-items-center"><strong>Tambah kandidat</strong><span class="small text-muted">Hanya status {{ $link->assessment_type === 'kesehatan' ? 'Tes Kesehatan' : 'Tes Lapangan' }}</span></div>
     <div class="card-body">
@@ -130,6 +103,7 @@
         <div class="mt-3">{{ $eligibleLamarans->links() }}</div>
     </div>
 </div>
+@endunless
 
 <div class="card shadow">
     <div class="card-header d-flex flex-wrap justify-content-between align-items-center"><strong>Hasil kandidat</strong>
@@ -191,13 +165,7 @@
 @endsection
 
 @push('scripts')
-@include('partials.assessment-pin-toggle')
 <script>
-    document.getElementById('updatePinForm').addEventListener('submit', function() {
-        var button = this.querySelector('button[type=submit]');
-        button.disabled = true;
-        button.textContent = 'Menyimpan…';
-    });
     var revealPin = document.getElementById('revealPin');
     if (revealPin) revealPin.addEventListener('click', async function() {
         var input = document.getElementById('detailPin'),

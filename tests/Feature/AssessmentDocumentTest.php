@@ -28,6 +28,7 @@ class AssessmentDocumentTest extends TestCase
         (require database_path('migrations/2026_09_14_030000_add_pin_version_to_assessment_links.php'))->up();
         (require database_path('migrations/2026_09_14_000000_create_assessment_documents_tables.php'))->up();
         (require database_path('migrations/2026_09_14_010000_add_deletion_tracking_to_assessment_documents.php'))->up();
+        (require database_path('migrations/2026_12_03_000000_add_soft_deletes_to_assessment_links.php'))->up();
         Storage::fake('assessment_private');
     }
 
@@ -271,6 +272,26 @@ class AssessmentDocumentTest extends TestCase
         $admin->forceFill(['id' => 7, 'role' => 'admin', 'status_akun' => 1]);
         $this->actingAs($admin)->delete(route('assessment-documents.admin.destroy', [$link, $document->id]))->assertSessionHasNoErrors();
         $this->assertSame(7, AssessmentDocument::withTrashed()->findOrFail($document->id)->deleted_by);
+    }
+
+    public function test_deleting_a_link_closes_clinic_access_but_keeps_document_download_for_admin(): void
+    {
+        $link = $this->link();
+        $document = AssessmentDocument::create([
+            'assessment_link_id' => $link->id, 'category' => 'mcu_detail',
+            'original_name' => 'hasil-sintetis.pdf', 'path' => 'hasil-sintetis.pdf', 'size' => 9,
+        ]);
+        Storage::disk('assessment_private')->put($document->path, "%PDF-1.4\n");
+        $this->withSession(['assessment_link_access.'.$link->id => true]);
+        $admin = new \App\Models\User();
+        $admin->forceFill(['id' => 7, 'role' => 'admin', 'status_akun' => 1]);
+
+        $this->actingAs($admin)->delete(route('assessment-links.destroy', $link))->assertRedirect(route('assessment-links.index'));
+        $this->get(route('assessment-documents.download', [$link->public_token, $document->id]))->assertNotFound();
+        $this->post(route('assessment-documents.folders.store', $link->public_token), ['name' => 'Batch baru'])->assertNotFound();
+        $this->get(route('assessment-documents.admin.index', $link))->assertOk()->assertSee($document->original_name);
+        $this->get(route('assessment-documents.admin.download', [$link, $document->id]))->assertDownload($document->original_name);
+        $this->delete(route('assessment-documents.admin.destroy', [$link, $document->id]))->assertNotFound();
     }
 
     public function test_histories_have_independent_search_pagination_and_admin_filters(): void

@@ -20,7 +20,7 @@ class AssessmentLinkCandidate extends Model
 
     public function assessmentLink(): BelongsTo
     {
-        return $this->belongsTo(AssessmentLink::class);
+        return $this->belongsTo(AssessmentLink::class)->withTrashed();
     }
 
     public function lamaran(): BelongsTo

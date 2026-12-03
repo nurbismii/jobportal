@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\AssessmentLink;
 use App\Models\User;
 use App\Support\AdminAccess;
 use Illuminate\Database\Schema\Blueprint;
@@ -34,6 +35,7 @@ class ModulePermissionsTest extends TestCase
         require_once database_path('migrations/2026_07_13_000000_create_assessment_link_tables.php');
         (new \CreateAssessmentLinkTables)->up();
         (require database_path('migrations/2026_11_11_000000_add_field_test_workflow.php'))->up();
+        (require database_path('migrations/2026_12_03_000000_add_soft_deletes_to_assessment_links.php'))->up();
         Schema::create('pengumuman', function (Blueprint $table) {
             $table->id();
             $table->string('pengumuman');
@@ -77,6 +79,29 @@ class ModulePermissionsTest extends TestCase
         $this->patch(route('pengumumans.update', 1), [])->assertForbidden();
         $this->delete(route('pengumumans.destroy', 1))->assertRedirect();
         $this->assertDatabaseMissing('pengumuman', ['id' => 1]);
+    }
+
+    public function test_assessment_link_edit_and_delete_use_separate_module_permissions(): void
+    {
+        $editor = $this->account('manager', ['assessment' => ['view', 'update']]);
+        $remover = $this->account('supervisor', ['assessment' => ['view', 'delete']]);
+        $link = AssessmentLink::create([
+            'assessment_type' => 'kesehatan', 'public_token' => 'synthetic-token',
+            'pin_hash' => 'unused', 'form_schema' => [], 'created_by' => $editor->id,
+            'expires_at' => now()->addDay(), 'is_active' => true,
+        ]);
+        $editUrl = route('assessment-links.edit', $link);
+        $deleteUrl = route('assessment-links.destroy', $link);
+
+        $this->actingAs($editor)->get(route('assessment-links.index'))->assertOk()->assertSee($editUrl)->assertDontSee('value="DELETE"', false);
+        $this->get($editUrl)->assertOk();
+        $this->delete($deleteUrl)->assertForbidden();
+
+        $this->actingAs($remover)->get(route('assessment-links.index'))->assertOk()->assertDontSee($editUrl)->assertSee('value="DELETE"', false);
+        $this->get($editUrl)->assertForbidden();
+        $this->patch(route('assessment-links.expiry', $link), ['expires_on' => now()->addDays(2)->toDateString()])->assertForbidden();
+        $this->delete($deleteUrl)->assertRedirect(route('assessment-links.index'));
+        $this->assertSoftDeleted($link);
     }
 
     public function test_only_administrator_can_create_accounts_and_permissions_are_validated(): void

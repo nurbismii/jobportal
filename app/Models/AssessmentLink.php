@@ -6,9 +6,12 @@ use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 class AssessmentLink extends Model
 {
+    use SoftDeletes;
+
     public const TYPE_MCU = 'mcu';
 
     public function isFieldTest(): bool
@@ -61,6 +64,6 @@ class AssessmentLink extends Model
 
     public function isAccessibleAt(CarbonInterface $now): bool
     {
-        return $this->is_active && $this->expires_at !== null && $this->expires_at->gt($now);
+        return !$this->trashed() && $this->is_active && $this->expires_at !== null && $this->expires_at->gt($now);
     }
 }

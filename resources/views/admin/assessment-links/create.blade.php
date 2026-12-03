@@ -36,10 +36,11 @@
                 </div>
             </div>
             <div id="mcuNotice" class="alert alert-info mb-0 d-none">Pengiriman daftar hadir dan hasil MCU oleh pihak ketiga tanpa memilih kandidat. Setelah memasukkan PIN, penerima langsung membuka halaman unggah dokumen.</div>
-            <div id="mcuExpiryGroup" class="form-group mt-3" hidden>
-                <label for="mcuExpiry">Masa berlaku link Hasil MCU sampai</label>
-                <input id="mcuExpiry" name="expires_on" type="date" class="form-control" min="{{ now('Asia/Makassar')->toDateString() }}" value="{{ old('expires_on', now('Asia/Makassar')->toDateString()) }}" disabled>
-                <small class="form-text text-muted">Pilih masa berlaku sesuai kerja sama klinik. URL yang sama dapat dipakai untuk beberapa batch dan diperpanjang melalui detail link.</small>
+            <div id="assessmentExpiryGroup" class="form-group mt-3" hidden>
+                <label for="assessmentExpiry">Tanggal kedaluwarsa link</label>
+                <input id="assessmentExpiry" name="expires_on" type="date" class="form-control @error('expires_on') is-invalid @enderror" min="{{ now('Asia/Makassar')->toDateString() }}" value="{{ old('expires_on', now('Asia/Makassar')->toDateString()) }}" aria-describedby="assessmentExpiryHelp" disabled>
+                <small id="assessmentExpiryHelp" class="form-text text-muted">Link berlaku sampai akhir tanggal yang dipilih (WITA).</small>
+                @error('expires_on')<div class="invalid-feedback">{{ $message }}</div>@enderror
             </div>
             <div id="healthNotice" class="alert alert-info mb-0 d-none">Hasil tes kesehatan standar (<strong>Sehat/Tidak Sehat</strong>) ditambahkan otomatis dan terkunci. Field tambahan di bawah bersifat pelengkap.</div>
             <div id="eligibilityFieldGroup" class="form-group mt-3 mb-0"><label for="eligibilityField">Field penentu kelulusan</label><select name="eligibility_field_id" id="eligibilityField" class="form-control">
@@ -249,9 +250,9 @@
             });
             healthNotice.classList.toggle('d-none', !isHealth);
             document.getElementById('mcuNotice').classList.toggle('d-none', !isMcu);
-            document.getElementById('mcuExpiryGroup').hidden = !(isMcu || isField);
-            document.getElementById('mcuExpiry').disabled = !(isMcu || isField);
-            document.querySelector('label[for="mcuExpiry"]').textContent = isField ? 'Link tes lapangan berlaku sampai' : 'Masa berlaku link Hasil MCU sampai';
+            var canChooseExpiry = isHealth || isMcu || isField;
+            document.getElementById('assessmentExpiryGroup').hidden = !canChooseExpiry;
+            document.getElementById('assessmentExpiry').disabled = !canChooseExpiry;
             document.getElementById('candidateSection').hidden = isMcu;
             document.getElementById('additionalFieldsSection').hidden = isMcu || isField;
             fields.querySelectorAll('input, select, textarea, button').forEach(function(input) {

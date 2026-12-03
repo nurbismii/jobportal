@@ -54,7 +54,7 @@ class AssessmentLinkService
         }
 
         $expiresAt = now('Asia/Makassar')->endOfDay();
-        if (($type === AssessmentLink::TYPE_MCU || $fieldConfig) && !empty($attributes['expires_on'])) {
+        if (($type === 'kesehatan' || $type === AssessmentLink::TYPE_MCU || $fieldConfig) && !empty($attributes['expires_on'])) {
             $validated = validator(['expires_on' => $attributes['expires_on']], [
                 'expires_on' => ['required', 'date_format:Y-m-d', 'after_or_equal:today'],
             ])->validate();

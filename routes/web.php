@@ -112,8 +112,8 @@ Route::group(['prefix' => 'admin', 'middleware' => ['redirect.role']], function 
     Route::get('/akses', [App\Http\Controllers\Admin\InternalAccountController::class, 'landing'])->name('internal-accounts.landing');
     Route::resource('/akun-internal', App\Http\Controllers\Admin\InternalAccountController::class)
         ->only(['index', 'create', 'store', 'edit', 'update'])->names('internal-accounts');
-    Route::get('/assessment-links/{assessmentLink}/documents', [App\Http\Controllers\AssessmentDocumentController::class, 'adminIndex'])->name('assessment-documents.admin.index');
-    Route::get('/assessment-links/{assessmentLink}/documents/{document}/download', [App\Http\Controllers\AssessmentDocumentController::class, 'adminDownload'])->name('assessment-documents.admin.download');
+    Route::get('/assessment-links/{assessmentLink}/documents', [App\Http\Controllers\AssessmentDocumentController::class, 'adminIndex'])->withTrashed()->name('assessment-documents.admin.index');
+    Route::get('/assessment-links/{assessmentLink}/documents/{document}/download', [App\Http\Controllers\AssessmentDocumentController::class, 'adminDownload'])->withTrashed()->name('assessment-documents.admin.download');
     Route::delete('/assessment-links/{assessmentLink}/documents/{document}', [App\Http\Controllers\AssessmentDocumentController::class, 'adminDestroy'])->name('assessment-documents.admin.destroy');
 
     Route::get('/', [App\Http\Controllers\Admin\DasborController::class, 'index']);
@@ -131,15 +131,17 @@ Route::group(['prefix' => 'admin', 'middleware' => ['redirect.role']], function 
 
     Route::resource('/lamarans', 'App\Http\Controllers\Admin\LamaranController');
     Route::get('/assessment-links', [AssessmentLinkController::class, 'index'])->name('assessment-links.index');
-    Route::get('/assessment-links/{assessmentLink}/tes-lapangan/{candidate}/laporan', [AssessmentLinkController::class, 'fieldTestReport'])->name('assessment-links.field-test-report');
+    Route::get('/assessment-links/{assessmentLink}/tes-lapangan/{candidate}/laporan', [AssessmentLinkController::class, 'fieldTestReport'])->withTrashed()->name('assessment-links.field-test-report');
     Route::get('/assessment-links/create', [AssessmentLinkController::class, 'create'])->name('assessment-links.create');
     Route::post('/assessment-links', [AssessmentLinkController::class, 'store'])->name('assessment-links.store');
-    Route::get('/assessment-links/{assessmentLink}', [AssessmentLinkController::class, 'show'])->name('assessment-links.show');
+    Route::get('/assessment-links/{assessmentLink}', [AssessmentLinkController::class, 'show'])->withTrashed()->name('assessment-links.show');
+    Route::get('/assessment-links/{assessmentLink}/edit', [AssessmentLinkController::class, 'edit'])->name('assessment-links.edit');
+    Route::delete('/assessment-links/{assessmentLink}', [AssessmentLinkController::class, 'destroy'])->name('assessment-links.destroy');
     Route::get('/assessment-links/{assessmentLink}/pin', [AssessmentLinkController::class, 'revealPin'])->middleware('throttle:10,1')->name('assessment-links.pin');
     Route::patch('/assessment-links/{assessmentLink}/pin', [AssessmentLinkController::class, 'updatePin'])->middleware('throttle:10,1')->name('assessment-links.pin.update');
     Route::post('/assessment-links/{assessmentLink}/candidates', [AssessmentLinkController::class, 'storeCandidates'])->name('assessment-links.candidates.store');
     Route::post('/assessment-links/{assessmentLink}/deactivate', [AssessmentLinkController::class, 'deactivate'])->name('assessment-links.deactivate');
-    Route::patch('/assessment-links/{assessmentLink}/expiry', [AssessmentLinkController::class, 'extendExpiry'])->name('assessment-links.expiry');
+    Route::patch('/assessment-links/{assessmentLink}/expiry', [AssessmentLinkController::class, 'updateExpiry'])->name('assessment-links.expiry');
     
     Route::post('/lamaran/update-status-massal', [LamaranController::class, 'updateStatusMassal'])->name('lamaran.updateStatusMassal');
     Route::post('/auto-update-field', [LamaranController::class, 'autoUpdate'])->name('data.autoUpdate');

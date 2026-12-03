@@ -45,6 +45,7 @@ class FieldTestWorkflowTest extends TestCase
         (require database_path('migrations/2026_09_14_020000_add_encrypted_pin_to_assessment_links.php'))->up();
         (require database_path('migrations/2026_09_14_030000_add_pin_version_to_assessment_links.php'))->up();
         (require database_path('migrations/2026_11_11_000000_add_field_test_workflow.php'))->up();
+        (require database_path('migrations/2026_12_03_000000_add_soft_deletes_to_assessment_links.php'))->up();
         Storage::fake('assessment_private');
         $this->admin = User::create(['name' => 'HR Sintetis', 'email' => 'hr@example.test', 'role' => 'admin', 'status_akun' => 1, 'password' => Hash::make('test-password')]);
         $this->signers = ['assessor_1' => ['name' => 'Penilai 1 Sintetis'], 'assessor_2' => ['name' => 'Penilai 2 Sintetis'], 'division_head' => ['name' => 'Penanggung Jawab Sintetis']];
