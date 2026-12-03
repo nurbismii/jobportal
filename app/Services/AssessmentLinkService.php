@@ -321,8 +321,8 @@ class AssessmentLinkService
     /** @param array<int, array<string, mixed>> $schema */
     private function validateResult(array $schema, array $values, ?string $note): void
     {
-        if ($note !== null && strlen($note) > 2000) {
-            throw ValidationException::withMessages(['note' => ['Catatan maksimal 2.000 karakter.']]);
+        if ($note !== null && Str::length($note) > 2000) {
+            throw ValidationException::withMessages(['petugas_note' => ['Catatan maksimal 2.000 karakter.']]);
         }
 
         $fields = [];
@@ -351,7 +351,7 @@ class AssessmentLinkService
             if ($field['type'] === 'number' && (!is_numeric($value) || is_array($value))) {
                 throw ValidationException::withMessages(["values.$id" => ['Nilai harus berupa angka.']]);
             }
-            if ($field['type'] === 'text' && (!is_string($value) || strlen($value) > 2000)) {
+            if ($field['type'] === 'text' && (!is_string($value) || Str::length($value) > 2000)) {
                 throw ValidationException::withMessages(["values.$id" => ['Teks maksimal 2.000 karakter.']]);
             }
         }

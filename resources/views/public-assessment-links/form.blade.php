@@ -75,7 +75,7 @@
             const tableWrapper = document.getElementById('candidate-table-wrapper');
             const body = document.getElementById('candidate-table-body');
             const pagination = document.getElementById('candidate-pagination');
-            const saveTimers = new Map();
+            const saves = new Map();
             let currentPage = 1;
             let searchTimer;
 
@@ -100,10 +100,12 @@
                     input.type = field.type === 'number' ? 'number' : 'text';
                     input.value = value;
                     if (field.type === 'number') input.step = 'any';
+                    if (field.type === 'text') input.maxLength = 2000;
                 }
                 input.dataset.field = field.id;
                 input.required = Boolean(field.required);
-                input.addEventListener(field.type === 'select' ? 'change' : 'input', () => queueAutosave(candidate.id));
+                input.setAttribute('aria-label', field.label);
+                input.addEventListener(field.type === 'select' ? 'change' : 'input', () => queueAutosave(input.closest('tr')));
                 return input;
             }
 
@@ -139,11 +141,13 @@
                     note.maxLength = 2000;
                     note.dataset.note = 'true';
                     note.value = candidate.petugas_note || '';
-                    note.addEventListener('input', () => queueAutosave(candidate.id));
+                    note.setAttribute('aria-label', 'Catatan petugas');
+                    note.addEventListener('input', () => queueAutosave(row));
                     noteCell.append(note);
                     row.append(noteCell);
                     const saveCell = buildElement('td');
                     saveCell.dataset.saveStatus = 'true';
+                    saveCell.setAttribute('aria-live', 'polite');
                     saveCell.textContent = candidate.last_submitted_at ? 'Tersimpan' : 'Belum diisi';
                     row.append(saveCell);
                     body.append(row);
@@ -188,20 +192,36 @@
                 }
             }
 
-            function queueAutosave(candidateId) {
-                const existing = saveTimers.get(candidateId);
-                if (existing) clearTimeout(existing);
-                const row = body.querySelector(`tr[data-candidate-id="${candidateId}"]`);
-                row.querySelector('[data-save-status]').textContent = 'Menyimpan…';
-                saveTimers.set(candidateId, setTimeout(() => autosave(row), 700));
+            function queueAutosave(row) {
+                const candidateId = row.dataset.candidateId;
+                const save = saves.get(candidateId) ?? {};
+                clearTimeout(save.timer);
+                row.querySelector('[data-save-status]').textContent = 'Menunggu disimpan…';
+                const timer = setTimeout(async () => {
+                    await save.pending;
+                    if (save.timer !== timer) return;
+
+                    save.pending = autosave(row, () => save.timer === timer);
+                    await save.pending;
+                    if (save.timer === timer) saves.delete(candidateId);
+                }, 700);
+                save.timer = timer;
+                saves.set(candidateId, save);
             }
 
-            async function autosave(row) {
+            async function autosave(row, isCurrent) {
                 const candidateId = row.dataset.candidateId;
-                const values = {};
-                row.querySelectorAll('[data-field]').forEach((input) => { values[input.dataset.field] = input.value; });
-                const petugasNote = row.querySelector('[data-note]').value;
                 const statusCell = row.querySelector('[data-save-status]');
+                const inputs = Array.from(row.querySelectorAll('[data-field]'));
+                const invalid = inputs.find(input => input.validity.badInput || (input.required && input.value.trim() === ''));
+                if (invalid) {
+                    const label = invalid.getAttribute('aria-label');
+                    statusCell.textContent = invalid.validity.badInput ? `Masukkan angka pada ${label}.` : `Lengkapi ${label}.`;
+                    return;
+                }
+
+                const values = Object.fromEntries(inputs.map(input => [input.dataset.field, input.value]));
+                const petugasNote = row.querySelector('[data-note]').value;
                 statusCell.textContent = 'Menyimpan…';
                 try {
                     const response = await fetch(autosaveTemplate.replace('__CANDIDATE__', candidateId), {
@@ -210,14 +230,26 @@
                         credentials: 'same-origin',
                         body: JSON.stringify({ values, petugas_note: petugasNote }),
                     });
+                    if (response.status === 422) {
+                        const data = await response.json().catch(() => null);
+                        if (!isCurrent()) return;
+
+                        const [key, messages] = Object.entries(data?.errors ?? {})[0] ?? [];
+                        const label = schema.find(field => `values.${field.id}` === key)?.label;
+                        const message = Array.isArray(messages) ? messages[0] : 'Periksa isian pada baris ini.';
+                        statusCell.textContent = label ? `${label} — ${message}` : message;
+                        return;
+                    }
                     if (!response.ok) throw new Error('Gagal menyimpan hasil');
-                    statusCell.textContent = 'Tersimpan';
+                    if (isCurrent()) statusCell.textContent = 'Tersimpan';
                 } catch (_) {
+                    if (!isCurrent()) return;
+
                     statusCell.replaceChildren(document.createTextNode('Gagal disimpan '));
                     const retry = buildElement('button', 'btn btn-sm btn-outline-danger mt-1');
                     retry.type = 'button';
                     retry.textContent = 'Coba lagi';
-                    retry.addEventListener('click', () => autosave(row));
+                    retry.addEventListener('click', () => queueAutosave(row));
                     statusCell.append(retry);
                 }
             }

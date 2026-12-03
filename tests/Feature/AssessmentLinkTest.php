@@ -614,6 +614,31 @@ class AssessmentLinkTest extends TestCase
         $this->assertSame($lamaranBefore, $candidate->lamaran->getAttributes());
     }
 
+    public function test_health_autosave_requires_complete_results_and_counts_text_in_characters(): void
+    {
+        [$link, $candidate] = $this->createPublicAssessmentLink([
+            'assessment_type' => 'kesehatan',
+            'form_schema' => app(AssessmentLinkService::class)->schemaFor('kesehatan', [
+                ['id' => 'detail', 'label' => 'Rincian', 'type' => 'text', 'required' => true],
+            ]),
+        ]);
+        $url = route('assessment-links.public.autosave', [$link->public_token, $candidate]);
+        $text = str_repeat('测', 1000);
+
+        $this->withSession(['assessment_link_access.'.$link->id => true])
+            ->postJson($url, ['values' => ['health_status' => '', 'detail' => ''], 'petugas_note' => 'Catatan uji'])
+            ->assertUnprocessable()->assertJsonValidationErrors('values.health_status');
+        $this->postJson($url, ['values' => ['health_status' => 'Sehat', 'detail' => '']])
+            ->assertUnprocessable()->assertJsonValidationErrors('values.detail');
+
+        $this->postJson($url, ['values' => ['health_status' => 'Sehat', 'detail' => $text], 'petugas_note' => $text])
+            ->assertOk()->assertJsonPath('result_values.detail', $text)->assertJsonPath('petugas_note', $text);
+
+        $this->postJson($url, ['values' => ['health_status' => 'Sehat', 'detail' => str_repeat('测', 2001)]])
+            ->assertUnprocessable()->assertJsonValidationErrors('values.detail');
+        $this->assertSame(1, $candidate->audits()->count());
+    }
+
     public function test_public_assessment_table_page_exposes_search_and_autosave_ui()
     {
         [$link] = $this->createPublicAssessmentLink();
