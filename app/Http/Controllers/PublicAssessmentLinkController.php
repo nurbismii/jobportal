@@ -127,11 +127,15 @@ class PublicAssessmentLinkController extends Controller
             $linkCandidate,
             $request->input('values'),
             $request->input('petugas_note'),
-            $request
+            $request,
+            allowIncomplete: true
         );
 
+        $submittedAt = $savedCandidate->last_submitted_at?->timezone('Asia/Makassar')->toIso8601String();
+
         return response()->json([
-            'saved_at' => $savedCandidate->last_submitted_at->timezone('Asia/Makassar')->toIso8601String(),
+            'saved_at' => $submittedAt ?? $savedCandidate->updated_at->timezone('Asia/Makassar')->toIso8601String(),
+            'last_submitted_at' => $submittedAt,
             'result_values' => $savedCandidate->result_values ?? [],
             'petugas_note' => $savedCandidate->petugas_note,
         ]);

@@ -639,6 +639,51 @@ class AssessmentLinkTest extends TestCase
         $this->assertSame(1, $candidate->audits()->count());
     }
 
+    public function test_health_autosave_can_clear_a_saved_result_and_save_a_correction(): void
+    {
+        $service = app(AssessmentLinkService::class);
+        [$link, $candidate] = $this->createPublicAssessmentLink([
+            'assessment_type' => 'kesehatan',
+            'form_schema' => $service->schemaFor('kesehatan', [
+                ['id' => 'detail', 'label' => 'Rincian', 'type' => 'text', 'required' => true],
+            ]),
+        ]);
+        $url = route('assessment-links.public.autosave', [$link->public_token, $candidate]);
+        $initial = ['values' => ['health_status' => 'Sehat', 'detail' => 'Rincian uji'], 'petugas_note' => 'Catatan uji'];
+        $this->postJson($url, $initial)->assertForbidden();
+        $this->withSession(['assessment_link_access.'.$link->id => true])->postJson($url, $initial)->assertOk();
+        $this->assertSame('eligible', $service->eligibilityStatus($candidate->fresh()));
+
+        $this->postJson($url, ['values' => ['health_status' => 'Sehat']])
+            ->assertUnprocessable()->assertJsonValidationErrors('values.detail');
+        $clearDetail = ['values' => ['health_status' => 'Sehat', 'detail' => ''], 'petugas_note' => 'Catatan uji'];
+        $this->postJson(route('assessment-links.public.results.store', [$link->public_token, $candidate]), $clearDetail)
+            ->assertUnprocessable()->assertJsonValidationErrors('values.detail');
+        $this->postJson($url, $clearDetail)->assertOk()
+            ->assertJsonPath('last_submitted_at', null)
+            ->assertJsonPath('result_values.health_status', 'Sehat')
+            ->assertJsonPath('result_values.detail', null)
+            ->assertJsonPath('petugas_note', 'Catatan uji');
+        $this->assertSame('pending', $service->eligibilityStatus($candidate->fresh()));
+
+        $this->postJson($url, ['values' => ['health_status' => '', 'detail' => ''], 'petugas_note' => ''])
+            ->assertOk()->assertJsonPath('result_values.health_status', null)->assertJsonPath('petugas_note', null);
+        $this->getJson(route('assessment-links.public.candidates', [$link->public_token, 'status' => 'pending']))
+            ->assertOk()->assertJsonPath('data.0.id', $candidate->id)->assertJsonPath('data.0.last_submitted_at', null);
+        $this->getJson(route('assessment-links.public.candidates', [$link->public_token, 'status' => 'completed']))
+            ->assertOk()->assertJsonCount(0, 'data');
+
+        $this->postJson($url, ['values' => ['health_status' => 'Tidak Sehat', 'detail' => 'Hasil koreksi']])
+            ->assertOk()->assertJsonPath('result_values.health_status', 'Tidak Sehat');
+        $candidate->refresh();
+        $this->assertNotNull($candidate->last_submitted_at);
+        $this->assertSame('ineligible', $service->eligibilityStatus($candidate));
+        $audits = $candidate->audits()->orderBy('id')->get();
+        $this->assertCount(4, $audits);
+        $this->assertSame('Sehat', $audits[2]->old_values['health_status']);
+        $this->assertNull($audits[2]->new_values['health_status']);
+    }
+
     public function test_public_assessment_table_page_exposes_search_and_autosave_ui()
     {
         [$link] = $this->createPublicAssessmentLink();

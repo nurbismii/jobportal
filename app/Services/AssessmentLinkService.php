@@ -208,6 +208,12 @@ class AssessmentLinkService
             return 'pending';
         }
         if ($link->assessment_type === 'kesehatan') {
+            if ($candidate->last_submitted_at === null && collect($link->form_schema)->contains(
+                fn ($field) => ($field['required'] ?? false) && blank($values[$field['id']] ?? null)
+            )) {
+                return 'pending';
+            }
+
             return $this->statusFromDecision($values['health_status'] ?? null, 'Sehat', 'Tidak Sehat');
         }
         foreach ((array) $link->form_schema as $field) {
@@ -272,10 +278,10 @@ class AssessmentLinkService
     /**
      * @param array<string, mixed> $values
      */
-    public function saveResult(AssessmentLinkCandidate $candidate, array $values, ?string $note, Request $request): AssessmentLinkCandidate
+    public function saveResult(AssessmentLinkCandidate $candidate, array $values, ?string $note, Request $request, bool $allowIncomplete = false): AssessmentLinkCandidate
     {
         abort_if($candidate->assessmentLink?->isFieldTest(), 422, 'Gunakan formulir tes lapangan untuk menyimpan nilai dan tanda tangan.');
-        return DB::transaction(function () use ($candidate, $values, $note, $request) {
+        return DB::transaction(function () use ($candidate, $values, $note, $request, $allowIncomplete) {
             $lockedCandidate = AssessmentLinkCandidate::query()
                 ->lockForUpdate()
                 ->find($candidate->id);
@@ -293,7 +299,9 @@ class AssessmentLinkService
             }
 
             $this->ensureAccessible($lockedLink);
-            $this->validateResult($lockedLink->form_schema, $values, $note);
+            $canSaveDraft = $allowIncomplete && $lockedLink->assessment_type === 'kesehatan'
+                && ($lockedCandidate->last_submitted_at !== null || !empty($lockedCandidate->result_values));
+            $complete = $this->validateResult($lockedLink->form_schema, $values, $note, $canSaveDraft);
 
             $oldValues = (array) ($lockedCandidate->result_values ?? []);
             $oldValues['petugas_note'] = $lockedCandidate->petugas_note;
@@ -303,7 +311,7 @@ class AssessmentLinkService
             $lockedCandidate->update([
                 'result_values' => $values,
                 'petugas_note' => $note,
-                'last_submitted_at' => now('Asia/Makassar'),
+                'last_submitted_at' => $complete ? now('Asia/Makassar') : null,
             ]);
 
             AssessmentResultAudit::create([
@@ -319,7 +327,7 @@ class AssessmentLinkService
     }
 
     /** @param array<int, array<string, mixed>> $schema */
-    private function validateResult(array $schema, array $values, ?string $note): void
+    private function validateResult(array $schema, array $values, ?string $note, bool $allowIncomplete): bool
     {
         if ($note !== null && Str::length($note) > 2000) {
             throw ValidationException::withMessages(['petugas_note' => ['Catatan maksimal 2.000 karakter.']]);
@@ -336,11 +344,15 @@ class AssessmentLinkService
             }
         }
 
+        $complete = true;
         foreach ($fields as $id => $field) {
             $value = $values[$id] ?? null;
             $blank = $value === null || (is_string($value) && trim($value) === '');
             if (($field['required'] ?? false) && $blank) {
-                throw ValidationException::withMessages(["values.$id" => ['Field wajib diisi.']]);
+                if (!$allowIncomplete || !array_key_exists($id, $values)) {
+                    throw ValidationException::withMessages(["values.$id" => ['Field wajib diisi.']]);
+                }
+                $complete = false;
             }
             if ($blank) {
                 continue;
@@ -355,6 +367,8 @@ class AssessmentLinkService
                 throw ValidationException::withMessages(["values.$id" => ['Teks maksimal 2.000 karakter.']]);
             }
         }
+
+        return $complete;
     }
 
     private function uniquePublicToken(): string

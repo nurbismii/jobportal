@@ -28,7 +28,7 @@
                         <label for="candidate-status" class="form-label">Status hasil</label>
                         <select id="candidate-status" class="form-select">
                             <option value="all">Semua kandidat</option>
-                            <option value="pending">Belum diisi</option>
+                            <option value="pending">{{ $link->assessment_type === 'kesehatan' ? 'Belum lengkap' : 'Belum diisi' }}</option>
                             <option value="completed">Sudah diisi</option>
                         </select>
                     </div>
@@ -64,6 +64,7 @@
     <script>
         (() => {
             const schema = @json($link->form_schema);
+            const isHealthAssessment = @json($link->assessment_type === 'kesehatan');
             const candidatesUrl = @json(route('assessment-links.public.candidates', $link->public_token));
             const autosaveTemplate = @json(route('assessment-links.public.autosave', [$link->public_token, '__CANDIDATE__']));
             const csrfToken = document.querySelector('meta[name="csrf-token"]').content;
@@ -87,12 +88,11 @@
             };
 
             function inputForField(candidate, field) {
-                const value = candidate.result_values && candidate.result_values[field.id] !== undefined
-                    ? candidate.result_values[field.id] : '';
+                const value = candidate.result_values?.[field.id] ?? '';
                 let input;
                 if (field.type === 'select') {
                     input = buildElement('select', 'form-select form-select-sm');
-                    const placeholder = new Option('Pilih hasil', '');
+                    const placeholder = new Option(isHealthAssessment ? 'Kosong' : 'Pilih hasil', '');
                     input.add(placeholder);
                     (field.options || []).forEach((option) => input.add(new Option(option, option, false, String(value) === String(option))));
                 } else {
@@ -109,6 +109,12 @@
                 return input;
             }
 
+            function resultStatus(candidate) {
+                if (candidate.last_submitted_at) return 'Tersimpan';
+                const hasValues = Object.values(candidate.result_values ?? {}).some(value => value !== null && value !== '');
+                return isHealthAssessment && (hasValues || candidate.petugas_note) ? 'Draf tersimpan' : 'Belum diisi';
+            }
+
             function renderCandidates(payload) {
                 body.replaceChildren();
                 const candidates = payload.data || [];
@@ -121,6 +127,7 @@
                 candidates.forEach((candidate, index) => {
                     const row = document.createElement('tr');
                     row.dataset.candidateId = candidate.id;
+                    row.dataset.hasSavedResult = Boolean(candidate.last_submitted_at || Object.keys(candidate.result_values ?? {}).length);
                     const number = buildElement('td');
                     number.textContent = String((payload.from || 1) + index);
                     row.append(number);
@@ -148,7 +155,7 @@
                     const saveCell = buildElement('td');
                     saveCell.dataset.saveStatus = 'true';
                     saveCell.setAttribute('aria-live', 'polite');
-                    saveCell.textContent = candidate.last_submitted_at ? 'Tersimpan' : 'Belum diisi';
+                    saveCell.textContent = resultStatus(candidate);
                     row.append(saveCell);
                     body.append(row);
                 });
@@ -176,6 +183,7 @@
                 currentPage = page;
                 setVisible(loading, true);
                 setVisible(error, false);
+                setVisible(tableWrapper, false);
                 const url = new URL(candidatesUrl, window.location.origin);
                 url.searchParams.set('q', query);
                 url.searchParams.set('page', page);
@@ -213,7 +221,8 @@
                 const candidateId = row.dataset.candidateId;
                 const statusCell = row.querySelector('[data-save-status]');
                 const inputs = Array.from(row.querySelectorAll('[data-field]'));
-                const invalid = inputs.find(input => input.validity.badInput || (input.required && input.value.trim() === ''));
+                const canSaveDraft = isHealthAssessment && row.dataset.hasSavedResult === 'true';
+                const invalid = inputs.find(input => input.validity.badInput || (!canSaveDraft && input.required && input.value.trim() === ''));
                 if (invalid) {
                     const label = invalid.getAttribute('aria-label');
                     statusCell.textContent = invalid.validity.badInput ? `Masukkan angka pada ${label}.` : `Lengkapi ${label}.`;
@@ -241,7 +250,9 @@
                         return;
                     }
                     if (!response.ok) throw new Error('Gagal menyimpan hasil');
-                    if (isCurrent()) statusCell.textContent = 'Tersimpan';
+                    const saved = await response.json();
+                    row.dataset.hasSavedResult = 'true';
+                    if (isCurrent()) statusCell.textContent = resultStatus(saved);
                 } catch (_) {
                     if (!isCurrent()) return;
 
