@@ -6,7 +6,7 @@
 
         <!-- Left Panel -->
         <div class="col-md-5 d-none d-md-flex flex-column justify-content-center align-items-center text-white p-4" style="background: linear-gradient(135deg, #007bff, #0056b3);">
-            <img src="{{ asset('img/logo-vdni1.png') }}" alt="VDNI Logo" class="mb-4" style="height: 60px;">
+            <img src="{{ asset('img/logo-vdni.png') }}" alt="VDNI Logo" class="mb-4" style="height: 60px;">
             <h4 class="fw-bold text-center">Pendaftaran V-HIRE</h4>
             <p class="text-center text-white-50 mt-2">Rekrutmen Resmi</p>
         </div>
@@ -46,7 +46,7 @@
                     @error('name')
                     <div class="invalid-feedback">{{ $message }}</div>
                     @enderror
-                    
+
                 </div>
 
                 <div class="mb-3">

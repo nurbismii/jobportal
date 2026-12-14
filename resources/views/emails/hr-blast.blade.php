@@ -1,10 +1,12 @@
 <!DOCTYPE html>
 <html lang="id">
+
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{{ $emailSubject }}</title>
 </head>
+
 <body style="margin:0;padding:24px 12px;background:#f8f9fa;font-family:Segoe UI,Arial,sans-serif;color:#253858;">
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e6edf5;border-radius:8px;">
         <tr>
@@ -12,7 +14,7 @@
         </tr>
         <tr>
             <td style="padding:28px 24px 20px;text-align:center;">
-                <img src="https://recruitment.vdnisite.com/img/logo-vdni1.png" width="120" alt="VDNI Logo" style="display:block;margin:0 auto;border:0;">
+                <img src="https://recruitment.vdnisite.com/img/logo-vdni.png" width="120" alt="VDNI Logo" style="display:block;margin:0 auto;border:0;">
             </td>
         </tr>
         <tr>
@@ -41,4 +43,5 @@
         </tr>
     </table>
 </body>
+
 </html>

@@ -5,7 +5,7 @@
     <div class="row w-100 shadow-lg rounded-4 overflow-hidden" style="max-width: 960px; background-color: #fff;">
 
         <div class="col-md-5 d-none d-md-flex flex-column justify-content-center text-white p-5" style="background: linear-gradient(135deg, #007bff, #0056b3);">
-            <img src="{{ asset('img/logo-vdni1.png') }}" alt="VDNI Logo" class="mb-4" style="height: 60px; width: fit-content;">
+            <img src="{{ asset('img/logo-vdni.png') }}" alt="VDNI Logo" class="mb-4" style="height: 60px; width: fit-content;">
             <h3 class="fw-bold mb-3">Satu langkah lagi</h3>
             <p class="text-white-50 mb-3">Akun Anda belum aktif sebelum email diverifikasi.</p>
             <div class="small lh-lg">

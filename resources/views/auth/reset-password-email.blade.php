@@ -91,7 +91,7 @@
 
             <!-- Header -->
             <div class="email-header">
-                <img src="{{ asset('img/logo-vdni1.png') }}" alt="VDNI Logo" class="logo" />
+                <img src="{{ asset('img/logo-vdni.png') }}" alt="VDNI Logo" class="logo" />
                 <h1>Reset Kata Sandi Anda</h1>
             </div>
 

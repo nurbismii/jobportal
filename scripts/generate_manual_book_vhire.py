@@ -24,7 +24,7 @@ from reportlab.platypus import (
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / "public" / "pdf" / "manual-book-v-hire-user.pdf"
 LEGACY_OUTPUT = ROOT / "public" / "pdf" / "MANUAL BOOK V-HIRE (1).pdf"
-LOGO = ROOT / "public" / "img" / "logo-vdni1.png"
+LOGO = ROOT / "public" / "img" / "logo-vdni.png"
 EXAMPLE_KTP = ROOT / "public" / "img" / "example-ktp.jpg"
 EXAMPLE_SIM = ROOT / "public" / "img" / "example-sim_b2.png"
 

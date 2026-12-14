@@ -16,7 +16,7 @@
                     <!-- Header -->
                     <tr>
                         <td align="center" style="background-color:#015fc8;padding:40px 20px;">
-                            <img src="{{ asset('img/logo-vdni1.png') }}" alt="Logo VDNI" width="120" style="display:block;">
+                            <img src="{{ asset('img/logo-vdni.png') }}" alt="Logo VDNI" width="120" style="display:block;">
                         </td>
                     </tr>
 

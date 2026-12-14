@@ -48,7 +48,9 @@ class HrEmailBlastTest extends TestCase
         User::create(['email' => 'one@example.test', 'email_verified_at' => now()]);
         User::create(['email' => 'two@example.test', 'email_verified_at' => now()]);
         $this->post(route('email-blast-log.store'), [
-            'recipients' => 'one@example.test,two@example.test', 'subject' => 'Dokumen', 'message' => '<p>Dokumen terlampir.</p>',
+            'recipients' => 'one@example.test,two@example.test',
+            'subject' => 'Dokumen',
+            'message' => '<p>Dokumen terlampir.</p>',
             'attachments' => [UploadedFile::fake()->createWithContent('undangan.pdf', "%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF"), UploadedFile::fake()->image('foto.jpg')],
         ])->assertSessionHasNoErrors();
         $deliveries = HrEmailDelivery::all();
@@ -77,8 +79,8 @@ class HrEmailBlastTest extends TestCase
             [UploadedFile::fake()->createWithContent('evil.php', '<?php echo 1;')],
             [UploadedFile::fake()->createWithContent('evil.pdf', '<?php echo 1;')->mimeType('text/plain')],
             [UploadedFile::fake()->create('large.pdf', 5121, 'application/pdf')],
-            array_map(fn ($i) => UploadedFile::fake()->create("file{$i}.pdf", 1, 'application/pdf'), range(1, 6)),
-            array_map(fn ($i) => UploadedFile::fake()->create("file{$i}.pdf", 4096, 'application/pdf'), range(1, 3)),
+            array_map(fn($i) => UploadedFile::fake()->create("file{$i}.pdf", 1, 'application/pdf'), range(1, 6)),
+            array_map(fn($i) => UploadedFile::fake()->create("file{$i}.pdf", 4096, 'application/pdf'), range(1, 3)),
         ];
         foreach ($sets as $files) {
             $this->post(route('email-blast-log.store'), ['recipients' => 'recipient@example.test', 'subject' => 'Info', 'message' => 'Pesan', 'attachments' => $files])->assertSessionHasErrors();
@@ -95,7 +97,9 @@ class HrEmailBlastTest extends TestCase
         User::create(['email' => 'recipient@example.test', 'email_verified_at' => now()]);
         Schema::drop('jobs');
         $this->post(route('email-blast-log.store'), [
-            'recipients' => 'recipient@example.test', 'subject' => 'Info', 'message' => 'Pesan',
+            'recipients' => 'recipient@example.test',
+            'subject' => 'Info',
+            'message' => 'Pesan',
             'attachments' => [UploadedFile::fake()->createWithContent('info.txt', 'Dokumen HR')],
         ])->assertSessionHasErrors('attachments');
         $this->assertSame(0, HrEmailDelivery::count());
@@ -115,7 +119,7 @@ class HrEmailBlastTest extends TestCase
         $this->actingAs($admin)->post($url, $payload)->assertSessionHasNoErrors()->assertRedirect(route('email-blast-log.create'));
         $this->assertSame(2, HrEmailDelivery::count());
         Queue::assertPushed(SendHrEmail::class, 2);
-        Queue::assertPushed(SendHrEmail::class, fn ($job) => $job->connection === 'database');
+        Queue::assertPushed(SendHrEmail::class, fn($job) => $job->connection === 'database');
         $this->get(route('email-blast-log.create'))->assertOk()->assertSee('Info HR');
     }
 
@@ -127,9 +131,9 @@ class HrEmailBlastTest extends TestCase
         User::create(['email' => 'unverified@example.test']);
         User::create(['email' => 'inactive@example.test', 'email_verified_at' => now(), 'status_akun' => 0]);
         foreach (['bad-address', 'unknown@example.test', 'unverified@example.test', 'inactive@example.test', 'hr@example.test'] as $email) {
-            $this->post(route('email-blast-log.store'), ['recipients' => 'valid@example.test,'.$email, 'subject' => 'Info', 'message' => 'Pesan'])->assertSessionHasErrors();
+            $this->post(route('email-blast-log.store'), ['recipients' => 'valid@example.test,' . $email, 'subject' => 'Info', 'message' => 'Pesan'])->assertSessionHasErrors();
         }
-        $emails = implode(',', array_map(fn ($i) => "user{$i}@example.test", range(1, 201)));
+        $emails = implode(',', array_map(fn($i) => "user{$i}@example.test", range(1, 201)));
         $this->post(route('email-blast-log.store'), ['recipients' => $emails, 'subject' => 'Info', 'message' => 'Pesan'])->assertSessionHasErrors();
         $this->assertSame(0, HrEmailDelivery::count());
         Queue::assertNothingPushed();
@@ -181,9 +185,13 @@ class HrEmailBlastTest extends TestCase
         $admin = User::create(['email' => 'retry-hr@example.test', 'role' => 'admin', 'status_akun' => 1]);
         $user = User::create(['email' => 'retry-user@example.test', 'email_verified_at' => now()]);
         $deliveries = collect(['failed', 'failed', 'sent', 'pending', 'retrying', 'processing', 'skipped'])
-            ->map(fn ($status) => HrEmailDelivery::create([
-                'user_id' => $user->id, 'sent_by' => $admin->id, 'recipient' => $user->email,
-                'subject' => 'Undangan HR', 'message' => '<p>Pesan sebelumnya</p>', 'status' => $status,
+            ->map(fn($status) => HrEmailDelivery::create([
+                'user_id' => $user->id,
+                'sent_by' => $admin->id,
+                'recipient' => $user->email,
+                'subject' => 'Undangan HR',
+                'message' => '<p>Pesan sebelumnya</p>',
+                'status' => $status,
                 'sent_at' => $status === 'sent' ? now() : null,
                 'attachments' => [['path' => 'info.pdf', 'name' => 'Info HR.pdf', 'mime' => 'application/pdf', 'size' => 100]],
             ]));
@@ -197,8 +205,8 @@ class HrEmailBlastTest extends TestCase
         $this->assertSame(['retrying', 'retrying', 'sent', 'pending', 'retrying', 'processing', 'skipped'], HrEmailDelivery::pluck('status')->all());
         $this->assertSame(7, HrEmailDelivery::count());
         Queue::assertPushed(SendHrEmail::class, 2);
-        Queue::assertPushed(SendHrEmail::class, fn ($job) => $job->deliveryId === $deliveries[0]->id && $job->connection === 'database');
-        Queue::assertPushed(SendHrEmail::class, fn ($job) => $job->deliveryId === $deliveries[1]->id && $job->delay->greaterThan(now()->addSeconds(30)));
+        Queue::assertPushed(SendHrEmail::class, fn($job) => $job->deliveryId === $deliveries[0]->id && $job->connection === 'database');
+        Queue::assertPushed(SendHrEmail::class, fn($job) => $job->deliveryId === $deliveries[1]->id && $job->delay->greaterThan(now()->addSeconds(30)));
 
         $this->post(route('email-blast-log.retry'), ['delivery_ids' => $deliveries->pluck('id')->all()])->assertSessionHasNoErrors();
         Queue::assertPushed(SendHrEmail::class, 2);
@@ -270,19 +278,19 @@ class HrEmailBlastTest extends TestCase
         $admin = User::create(['email' => 'filter-hr@example.test', 'role' => 'admin', 'status_akun' => 1]);
         $this->actingAs($admin);
         foreach (array_keys(HrEmailDelivery::STATUS_LABELS) as $status) {
-            HrEmailDelivery::create(['user_id' => 1, 'sent_by' => $admin->id, 'recipient' => $status.'@example.test', 'subject' => 'Status '.$status, 'message' => 'Pesan', 'status' => $status]);
+            HrEmailDelivery::create(['user_id' => 1, 'sent_by' => $admin->id, 'recipient' => $status . '@example.test', 'subject' => 'Status ' . $status, 'message' => 'Pesan', 'status' => $status]);
         }
         foreach (array_keys(HrEmailDelivery::STATUS_LABELS) as $status) {
             $this->get(route('email-blast-log.create', ['status' => $status]))->assertOk()
-                ->assertViewHas('deliveries', fn ($rows) => $rows->total() === 1 && $rows->first()->status === $status);
+                ->assertViewHas('deliveries', fn($rows) => $rows->total() === 1 && $rows->first()->status === $status);
         }
         foreach (range(1, 25) as $index) {
             HrEmailDelivery::create(['user_id' => 1, 'sent_by' => $admin->id, 'recipient' => "failed{$index}@example.test", 'subject' => 'Info', 'message' => 'Pesan', 'status' => 'failed']);
         }
         $this->get(route('email-blast-log.create', ['status' => 'failed']))->assertOk()
-            ->assertViewHas('deliveries', fn ($rows) => $rows->total() === 26 && count($rows) === 25
+            ->assertViewHas('deliveries', fn($rows) => $rows->total() === 26 && count($rows) === 25
                 && str_contains($rows->nextPageUrl(), 'status=failed') && str_contains($rows->nextPageUrl(), '#delivery-history'));
-        $this->get(route('email-blast-log.create'))->assertViewHas('deliveries', fn ($rows) => $rows->total() === 31);
+        $this->get(route('email-blast-log.create'))->assertViewHas('deliveries', fn($rows) => $rows->total() === 31);
         $this->getJson(route('email-blast-log.create', ['status' => 'unknown']))->assertUnprocessable();
         $this->getJson(route('email-blast-log.create', ['status' => ['failed']]))->assertUnprocessable();
     }
@@ -322,7 +330,7 @@ class HrEmailBlastTest extends TestCase
     public function test_blast_template_uses_status_email_brand_colors_and_keeps_safe_editor_content(): void
     {
         $html = (new HrBlastEmail('Informasi <HR>', '<p>Halo <strong>kandidat</strong></p><script>alert(1)</script>'))->render();
-        foreach (['#015fc8', '#e6f0ff', '#004085', 'logo-vdni1.png', 'Buka Portal Rekrutmen', route('login'), '<strong>kandidat</strong>', 'Informasi &lt;HR&gt;'] as $expected) {
+        foreach (['#015fc8', '#e6f0ff', '#004085', 'logo-vdni.png', 'Buka Portal Rekrutmen', route('login'), '<strong>kandidat</strong>', 'Informasi &lt;HR&gt;'] as $expected) {
             $this->assertStringContainsString($expected, $html);
         }
         $this->assertStringNotContainsString('<script>', $html);
