@@ -148,6 +148,33 @@ class SecurityRegressionTest extends TestCase
         $this->assertDatabaseMissing('lamaran', ['biodata_id' => $other->id]);
     }
 
+    public function test_submission_redirects_to_biodata_when_ktp_is_missing(): void
+    {
+        $pdo = DB::connection()->getPdo();
+        if (version_compare($pdo->getAttribute(\PDO::ATTR_SERVER_VERSION), '3.48.0', '<')) {
+            $pdo->sqliteCreateFunction('IF', fn ($condition, $yes, $no) => $condition ? $yes : $no, 3);
+        }
+        Schema::table('biodata', function (Blueprint $table) {
+            $table->string('vaksin')->nullable();
+            $table->string('ktp')->nullable();
+        });
+
+        $user = $this->account();
+        $biodata = $this->biodata($user);
+        $lowongan = Lowongan::create(['tanggal_mulai' => now()->subHour(), 'tanggal_berakhir' => now()->addHour()]);
+        $this->actingAs($user);
+
+        foreach ([null, '   ', 'missing-ktp.jpg'] as $file) {
+            $biodata->update(['vaksin' => '1', 'ktp' => $file]);
+
+            $this->post(route('lowongan-kerja.store'), ['loker_id' => $lowongan->id])
+                ->assertRedirect(route('biodata.index') . '#step7')
+                ->assertSessionHas('alert.config', fn (string $config) =>
+                    (json_decode($config, true)['text'] ?? null) === 'File KTP tidak ditemukan, silakan upload KTP terlebih dahulu.');
+            $this->assertDatabaseCount('lamaran', 0);
+        }
+    }
+
     public function test_detail_and_submission_respect_the_opening_and_closing_times(): void
     {
         $user = $this->account();

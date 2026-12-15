@@ -75,9 +75,7 @@ class DocumentCheck
         }
 
         // === Bagian Optimasi OCR (pakai cache file) ===
-        $filePath = candidate_document_path($biodata->no_ktp, $biodata->ktp);
-
-        if (!$biodata->ktp || !file_exists($filePath)) {
+        if (blank($biodata->ktp) || !is_file(candidate_document_path($biodata->no_ktp, $biodata->ktp))) {
             Alert::warning('Gagal', 'File KTP tidak ditemukan, silakan upload KTP terlebih dahulu.');
             return redirect()->to(route('biodata.index') . '#step7');
         }
