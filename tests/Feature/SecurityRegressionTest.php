@@ -212,6 +212,57 @@ class SecurityRegressionTest extends TestCase
         $this->assertSame(0, DB::table('lamaran')->count());
     }
 
+    public function test_sitemap_and_page_metadata_only_promote_public_recruitment_content(): void
+    {
+        $this->freezeSecond();
+        Schema::create('pengumuman', function (Blueprint $table) {
+            $table->id();
+            $table->string('pengumuman');
+            $table->string('thumbnail')->nullable();
+            $table->text('keterangan')->nullable();
+            $table->timestamps();
+        });
+        $announcement = \App\Models\Pengumuman::create(['pengumuman' => 'Jadwal Seleksi Sintetis']);
+        $active = ['tanggal_mulai' => now(), 'tanggal_berakhir' => now()->addHour()];
+        $public = Lowongan::create($active + ['nama_lowongan' => 'Operator & "Teknik"']);
+        $private = Lowongan::create($active + ['nama_lowongan' => 'Undangan', 'access_token' => str_repeat('x', 48)]);
+        $closed = Lowongan::create([
+            'nama_lowongan' => 'Sudah berakhir',
+            'tanggal_mulai' => now()->subDays(2),
+            'tanggal_berakhir' => now()->subSecond(),
+        ]);
+        $scheduled = Lowongan::create([
+            'nama_lowongan' => 'Belum dibuka',
+            'tanggal_mulai' => now()->addSecond(),
+            'tanggal_berakhir' => now()->addDay(),
+        ]);
+
+        $sitemap = $this->get(route('sitemap'))->assertOk()->assertHeader('Content-Type', 'application/xml; charset=UTF-8');
+        $xml = simplexml_load_string($sitemap->getContent());
+        $this->assertInstanceOf(\SimpleXMLElement::class, $xml);
+        $this->assertSame(['' => 'http://www.sitemaps.org/schemas/sitemap/0.9'], $xml->getNamespaces());
+        $this->assertSame([
+            route('beranda'), route('lowongan-kerja.index'), route('pengumuman.index'), route('bantuan.index'),
+            $public->detailUrl(), route('pengumuman.show', $announcement->id),
+        ], array_map(fn (\SimpleXMLElement $url) => (string) $url->loc, iterator_to_array($xml->url, false)));
+        $this->assertStringNotContainsString($private->access_token, $sitemap->getContent());
+
+        $this->get($public->detailUrl() . '?utm_source=contoh')->assertOk()
+            ->assertSee('<title>Operator &amp; &quot;Teknik&quot; | Lowongan Kerja V-Hire</title>', false)
+            ->assertSee('<link rel="canonical" href="' . $public->detailUrl() . '">', false)
+            ->assertDontSee('<meta name="robots" content="noindex">', false);
+
+        foreach ([$private->detailUrl(), $closed->detailUrl(), $scheduled->detailUrl(), route('login')] as $url) {
+            $this->get($url)->assertOk()
+                ->assertSee('<meta name="robots" content="noindex">', false)
+                ->assertDontSee('rel="canonical"', false);
+        }
+
+        $this->get(route('pengumuman.show', $announcement->id))->assertOk()
+            ->assertSee('<title>Jadwal Seleksi Sintetis | Pengumuman V-Hire</title>', false);
+        $this->get(route('pengumuman.show', $announcement->id + 1))->assertNotFound();
+    }
+
     public function test_unlisted_lowongan_requires_its_link_for_detail_and_submission(): void
     {
         $schedule = ['tanggal_mulai' => now()->subHour(), 'tanggal_berakhir' => now()->addHour()];
@@ -230,8 +281,13 @@ class SecurityRegressionTest extends TestCase
         $hris->create('departemens', fn (Blueprint $table) => $table->integer('perusahaan_id'));
 
         foreach ([route('beranda'), route('lowongan-kerja.index')] as $url) {
-            $this->get($url)->assertOk()->assertSee($public->nama_lowongan)->assertDontSee($unlisted->nama_lowongan);
+            $this->get($url)->assertOk()->assertSee($public->nama_lowongan)->assertDontSee($unlisted->nama_lowongan)
+                ->assertSee('<link rel="canonical" href="' . $url . '">', false);
         }
+        $homepage = $this->get(route('beranda'))->assertOk();
+        $this->assertSame(1, preg_match('~<script type="application/ld\+json">(.*?)</script>~s', $homepage->getContent(), $schema));
+        $site = json_decode($schema[1], true, flags: JSON_THROW_ON_ERROR);
+        $this->assertSame(['WebSite', 'V-Hire', route('beranda')], [$site['@type'], $site['name'], $site['url']]);
         $this->getJson('/api/lowongan-by-ptk')->assertExactJson([
             ['id' => $public->id, 'nama_lowongan' => $public->nama_lowongan],
         ]);

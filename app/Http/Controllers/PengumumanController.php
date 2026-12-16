@@ -17,7 +17,7 @@ class PengumumanController extends Controller
 
     public function show($id)
     {
-        $pengumuman = Pengumuman::where('id', $id)->first();
+        $pengumuman = Pengumuman::findOrFail($id);
         $pengumumans = Pengumuman::orderBy('id', 'desc')->get();
 
         return view('user.pengumuman.show', compact('pengumuman', 'pengumumans'));

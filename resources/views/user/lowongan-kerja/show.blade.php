@@ -1,5 +1,11 @@
 @extends('layouts.app')
 
+@section('seo.title', $lowongan->nama_lowongan . ' | Lowongan Kerja V-Hire')
+@if ($lowongan->access_token === null && $lowongan->status_lowongan === 'Aktif')
+    @section('seo.description', 'Cek kualifikasi, jadwal pendaftaran, dan cara melamar posisi ' . $lowongan->nama_lowongan . ' melalui portal rekrutmen resmi V-Hire.')
+    @section('seo.canonical', $lowongan->detailUrl())
+@endif
+
 @section('content')
 
 @push('styles')

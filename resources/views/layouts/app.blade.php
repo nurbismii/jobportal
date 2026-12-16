@@ -1,12 +1,18 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="id">
 
 <head>
     <meta charset="utf-8">
-    <title>PT VDNI | Rekrutmen Online </title>
+    <title>@yield('seo.title', 'PT VDNI | Rekrutmen Online')</title>
     <meta content="width=device-width, initial-scale=1.0" name="viewport">
-    <meta content="rekrutmen" name="keywords">
-    <meta content="Situs resmi pendaftaran kerja PT VDNI" name="description">
+    @hasSection('seo.canonical')
+        <meta name="description" content="@yield('seo.description')">
+        <link rel="canonical" href="@yield('seo.canonical')">
+        <meta property="og:site_name" content="V-Hire">
+        @stack('structured-data')
+    @else
+        <meta name="robots" content="noindex">
+    @endif
 
     <!-- Google Web Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -29,7 +35,7 @@
     <link href="{{ versioned_asset('user/css/style.css') }}" rel="stylesheet">
     <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
 
-    <link rel="icon" type="image/x-icon" href="{{ asset('img/logo-title.png') }}">
+    <link rel="icon" type="image/png" href="{{ asset('img/logo-title.png') }}">
 
     <meta name="csrf-token" content="{{ csrf_token() }}">
     @stack('styles')

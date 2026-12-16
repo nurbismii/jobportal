@@ -1,5 +1,9 @@
 @extends('layouts.app')
 
+@section('seo.title', 'Lowongan Kerja PT VDNI | V-Hire')
+@section('seo.description', 'Lihat lowongan kerja PT VDNI yang sedang dibuka, cek periode pendaftaran dan persyaratan, lalu ajukan lamaran melalui portal resmi V-Hire.')
+@section('seo.canonical', route('lowongan-kerja.index'))
+
 @section('content')
 
 @push('styles')

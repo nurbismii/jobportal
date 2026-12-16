@@ -1,5 +1,9 @@
 @extends('layouts.app')
 
+@section('seo.title', $pengumuman->pengumuman . ' | Pengumuman V-Hire')
+@section('seo.description', 'Baca pengumuman resmi rekrutmen V-Hire mengenai ' . $pengumuman->pengumuman . '.')
+@section('seo.canonical', route('pengumuman.show', $pengumuman->id))
+
 @section('content')
 <div class="container-fluid py-5">
     <div class="container">

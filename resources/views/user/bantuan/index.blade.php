@@ -1,5 +1,9 @@
 @extends('layouts.app')
 
+@section('seo.title', 'Panduan Melamar Kerja PT VDNI | Bantuan V-Hire')
+@section('seo.description', 'Temukan panduan pendaftaran akun, pengisian biodata, unggah dokumen, dan pengiriman lamaran kerja melalui V-Hire.')
+@section('seo.canonical', route('bantuan.index'))
+
 @push('styles')
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
 @include('partials.lowongan.styles')

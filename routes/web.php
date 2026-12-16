@@ -9,6 +9,7 @@ use App\Http\Controllers\BiodataController;
 use App\Http\Controllers\PkwtContractController;
 use App\Http\Controllers\PendaftaranController;
 use App\Http\Controllers\ResetPasswordController;
+use App\Http\Controllers\SitemapController;
 use App\Http\Controllers\SyaratKetentuanController;
 use App\Http\Controllers\Admin\LowonganController;
 use App\Http\Controllers\Admin\PenggunaController;
@@ -37,6 +38,7 @@ Route::prefix('/penilaian/{token}/dokumen')->middleware(EnsurePublicAssessmentAc
     Route::delete('/{document}', [App\Http\Controllers\AssessmentDocumentController::class, 'destroy'])->middleware('throttle:30,1')->name('assessment-documents.destroy');
 });
 Route::get('/', [App\Http\Controllers\BerandaController::class, 'index'])->name('beranda');
+Route::get('/sitemap.xml', SitemapController::class)->name('sitemap');
 
 Route::get('/penilaian/{token}', [PublicAssessmentLinkController::class, 'show'])->name('assessment-links.public.show');
 Route::post('/penilaian/{token}/unlock', [PublicAssessmentLinkController::class, 'unlock'])

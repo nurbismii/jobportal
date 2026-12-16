@@ -1,5 +1,22 @@
 @extends('layouts.app')
 
+@section('seo.title', 'V-Hire | Rekrutmen Resmi PT Virtue Dragon Nickel Industry (VDNI)')
+@section('seo.description', 'Portal rekrutmen resmi PT Virtue Dragon Nickel Industry (PT VDNI). Cek lowongan kerja, baca pengumuman, dan ajukan lamaran secara online tanpa biaya.')
+@section('seo.canonical', route('beranda'))
+
+@push('structured-data')
+    @php
+        $siteSchema = [
+            '@context' => 'https://schema.org',
+            '@type' => 'WebSite',
+            'name' => 'V-Hire',
+            'alternateName' => 'Rekrutmen PT VDNI',
+            'url' => route('beranda'),
+        ];
+    @endphp
+    <script type="application/ld+json">@json($siteSchema)</script>
+@endpush
+
 @section('content')
 
 @push('styles')

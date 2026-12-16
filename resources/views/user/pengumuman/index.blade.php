@@ -1,5 +1,9 @@
 @extends('layouts.app')
 
+@section('seo.title', 'Pengumuman Rekrutmen PT VDNI | V-Hire')
+@section('seo.description', 'Baca pengumuman terbaru dan informasi resmi seputar proses rekrutmen PT VDNI di portal V-Hire.')
+@section('seo.canonical', route('pengumuman.index'))
+
 @section('content')
 <!-- Carousel Start -->
 <!-- Header Start -->

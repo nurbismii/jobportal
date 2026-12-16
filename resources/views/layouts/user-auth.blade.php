@@ -1,12 +1,11 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="id">
 
 <head>
     <meta charset="utf-8">
     <title>PT VDNI | Rekrutmen Online </title>
     <meta content="width=device-width, initial-scale=1.0" name="viewport">
-    <meta content="rekrutmen" name="keywords">
-    <meta content="Situs resmi pendaftaran kerja PT VDNI" name="description">
+    <meta name="robots" content="noindex">
 
     <!-- Google Web Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
