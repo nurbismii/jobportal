@@ -31,6 +31,7 @@ class PermintaanTenagaKerjaController extends Controller
         confirmDelete($title, $text);
 
         $permintaanTenagaKerjas = PermintaanTenagaKerja::with(['departemen', 'divisi'])
+            ->withJumlahMasukRiwayat()
             ->orderByRaw('CASE WHEN status_ptk = ? THEN 0 ELSE 1 END', ['Proses'])
             ->orderByDesc('no_surat_ptk')
             ->get();
@@ -108,11 +109,11 @@ class PermintaanTenagaKerjaController extends Controller
         $riwayatKandidat = null;
         if (auth()->user()?->canAccessAdminRoute('lamarans.show')) {
             $riwayatKandidat = $lamaranMasuk
-                ->select('id', 'loker_id', 'biodata_id')
+                ->select('lamaran.id', 'lamaran.loker_id', 'lamaran.biodata_id')
                 ->with(['lowongan:id,nama_lowongan', 'biodata:id,user_id', 'biodata.user:id,name'])
                 ->withMax(['riwayatProsesLamaran as tanggal_aktif_bekerja' => fn ($query) => $query->aktifBekerja()], 'tanggal_proses')
                 ->orderByDesc('tanggal_aktif_bekerja')
-                ->orderByDesc('id')
+                ->orderByDesc('lamaran.id')
                 ->paginate(25)
                 ->fragment('riwayat-kandidat');
         }

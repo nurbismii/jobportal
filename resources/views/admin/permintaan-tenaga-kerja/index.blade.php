@@ -62,7 +62,7 @@
                                         </span>
                                     </td>
                                     <td class="text-center">{{ $permintaan->jumlah_ptk }}</td>
-                                    <td class="text-center">{{ $permintaan->jumlah_masuk }}</td>
+                                    <td class="text-center">{{ $permintaan->jumlah_masuk_riwayat }}</td>
                                     <td>
                                         @if(auth()->user()->canAccessAdminRoute('permintaan-tenaga-kerja.show'))
                                         <a href="{{ route('permintaan-tenaga-kerja.show', $permintaan->id) }}" class="btn btn-info btn-sm">

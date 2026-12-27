@@ -54,11 +54,25 @@ class PermintaanTenagaKerja extends Model
         return $this->hasMany(Lowongan::class, 'permintaan_tenaga_kerja_id', 'id');
     }
 
-    public static function lamaranMasukById($id): Builder
+    public static function lamaranMasuk(): Builder
     {
         return Lamaran::query()
-            ->whereIn('loker_id', Lowongan::query()->select('id')->where('permintaan_tenaga_kerja_id', $id))
-            ->whereHas('riwayatProsesLamaran', fn ($query) => $query->aktifBekerja());
+            ->join('lowongan', 'lowongan.id', '=', 'lamaran.loker_id')
+            ->pernahAktifBekerja();
+    }
+
+    public function scopeWithJumlahMasukRiwayat(Builder $query): Builder
+    {
+        return $query->addSelect([
+            'jumlah_masuk_riwayat' => static::lamaranMasuk()
+                ->selectRaw('COUNT(*)')
+                ->whereColumn('lowongan.permintaan_tenaga_kerja_id', 'permintaan_tenaga_kerja.id'),
+        ]);
+    }
+
+    public static function lamaranMasukById($id): Builder
+    {
+        return static::lamaranMasuk()->where('lowongan.permintaan_tenaga_kerja_id', $id);
     }
 
     public static function syncJumlahMasukById($id): ?int

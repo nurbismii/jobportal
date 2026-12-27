@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\Admin\DasborController;
 use App\Http\Controllers\Admin\PermintaanTenagaKerjaController;
 use App\Models\PermintaanTenagaKerja;
 use App\Models\Lowongan;
@@ -53,6 +54,24 @@ class PermintaanTenagaKerjaRincianTest extends TestCase
             $table->timestamps();
         });
         $this->migration()->up();
+        Schema::create('lowongan', function (Blueprint $table) {
+            $table->id();
+            $table->unsignedBigInteger('permintaan_tenaga_kerja_id');
+            $table->string('nama_lowongan');
+        });
+        Schema::create('lamaran', function (Blueprint $table) {
+            $table->id();
+            $table->unsignedBigInteger('loker_id');
+            $table->unsignedBigInteger('biodata_id')->nullable();
+            $table->string('status_proses');
+        });
+        Schema::create('riwayat_proses_lamaran', function (Blueprint $table) {
+            $table->id();
+            $table->unsignedBigInteger('lamaran_id');
+            $table->string('status_proses');
+            $table->date('tanggal_proses')->nullable();
+            $table->timestamps();
+        });
     }
 
     public function test_index_prioritizes_processing_ptk_then_orders_by_ptk_number_descending(): void
@@ -86,26 +105,51 @@ class PermintaanTenagaKerjaRincianTest extends TestCase
         ], $controller->index()->getData()['permintaanTenagaKerjas']->pluck('no_surat_ptk')->all());
     }
 
+    public function test_dashboard_counts_historical_hires_once_across_vacancies_and_respects_filters(): void
+    {
+        DB::connection()->getPdo()->sqliteCreateFunction('FIELD', fn ($value, ...$options) => array_search($value, $options));
+        Schema::create('users', function (Blueprint $table) {
+            $table->id();
+            $table->string('status_akun');
+            $table->string('role');
+        });
+        Schema::create('pengumuman', fn (Blueprint $table) => $table->id());
+        Schema::create('biodata', function (Blueprint $table) {
+            $table->id();
+            $table->unsignedBigInteger('user_id');
+            $table->string('no_ktp');
+        });
+        Schema::table('lowongan', fn (Blueprint $table) => $table->date('tanggal_berakhir')->nullable());
+        Schema::table('lamaran', fn (Blueprint $table) => $table->timestamps());
+        Schema::table('riwayat_proses_lamaran', function (Blueprint $table) {
+            $table->unsignedBigInteger('user_id')->nullable();
+            $table->string('status_lolos')->nullable();
+        });
+
+        $data = $this->build($this->validate($this->payload()));
+        $ptk = PermintaanTenagaKerja::create(array_replace($data, ['jumlah_masuk' => 6]));
+        $rejected = PermintaanTenagaKerja::create(array_replace($data, ['status_ptk' => 'Ditolak', 'no_surat_ptk' => 'PTK/2026/002']));
+        foreach ([1 => $ptk, 2 => $ptk, 3 => $rejected] as $id => $request) {
+            DB::table('lowongan')->insert(['id' => $id, 'permintaan_tenaga_kerja_id' => $request->id, 'nama_lowongan' => "Lowongan $id"]);
+            DB::table('lamaran')->insert(['id' => $id, 'loker_id' => $id, 'status_proses' => 'Status Diperbarui']);
+            DB::table('riwayat_proses_lamaran')->insert(['lamaran_id' => $id, 'status_proses' => 'Aktif Bekerja']);
+        }
+        DB::table('riwayat_proses_lamaran')->insert(['lamaran_id' => 1, 'status_proses' => 'AKTIF BEKERJA']);
+
+        $dashboard = new DasborController();
+        $view = $dashboard->index()->getData();
+        $this->assertSame(2, $view['ptkStats']['total_terpenuhi']);
+        $this->assertSame(5, $view['ptkStats']['total_sisa']);
+        $this->assertSame(28.6, $view['ptkStats']['persentase_terpenuhi']);
+        $this->assertSame(2, $view['recentPtk']->find($ptk->id)->jumlah_masuk_riwayat);
+        $this->assertSame(0, $view['aktif_bekerja']);
+        $this->assertSame(28.6, $dashboard->lowonganChart(new Request())->getData()->summary->persentase_terpenuhi);
+        $filtered = $dashboard->lowonganChart(new Request(['lowongan_id' => 1]));
+        $this->assertSame(14.3, $filtered->getData()->summary->persentase_terpenuhi);
+    }
+
     public function test_detail_shows_historical_hires_for_the_requested_ptk_to_lamaran_viewers(): void
     {
-        Schema::create('lowongan', function (Blueprint $table) {
-            $table->id();
-            $table->unsignedBigInteger('permintaan_tenaga_kerja_id');
-            $table->string('nama_lowongan');
-        });
-        Schema::create('lamaran', function (Blueprint $table) {
-            $table->id();
-            $table->unsignedBigInteger('loker_id');
-            $table->unsignedBigInteger('biodata_id')->nullable();
-            $table->string('status_proses');
-        });
-        Schema::create('riwayat_proses_lamaran', function (Blueprint $table) {
-            $table->id();
-            $table->unsignedBigInteger('lamaran_id');
-            $table->string('status_proses');
-            $table->date('tanggal_proses')->nullable();
-            $table->timestamps();
-        });
         Schema::create('biodata', function (Blueprint $table) {
             $table->id();
             $table->unsignedBigInteger('user_id');
@@ -166,6 +210,14 @@ class PermintaanTenagaKerjaRincianTest extends TestCase
             ->assertSee('Belum ada kandidat yang tercatat aktif bekerja pada PTK ini.');
 
         $viewer->module_permissions = ['ptk' => ['view']];
+        $this->actingAs($viewer)->get(route('permintaan-tenaga-kerja.index'))->assertOk()
+            ->assertSeeInOrder([
+                'Sudah Masuk',
+                'PTK/2026/003', '<td class="text-center">0</td>',
+                'PTK/2026/002', '<td class="text-center">1</td>',
+                $ptk->no_surat_ptk, '<td class="text-center">3</td>',
+            ], false)
+            ->assertDontSee('Kandidat Mekanik');
         $this->actingAs($viewer)->get($url)->assertOk()->assertViewHas('jumlahMasuk', 3)
             ->assertViewHas('riwayatKandidat', fn ($rows) => $rows === null)
             ->assertDontSee('Kandidat Mekanik')->assertDontSee($lamaranUrl, false);

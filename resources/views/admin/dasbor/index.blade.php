@@ -320,7 +320,7 @@
                         </div>
                     </div>
                     <div class="small text-muted mt-3">
-                        Angka terpenuhi mengikuti field <strong>jumlah_masuk</strong> PTK yang sudah dipakai modul PTK.
+                        Setiap lamaran yang pernah berstatus Aktif Bekerja dihitung sekali. PTK yang ditolak dikecualikan.
                     </div>
                 </div>
             </div>
@@ -607,7 +607,7 @@
                             @endif
                         </div>
                         <div class="small mt-1">
-                            Masuk {{ number_format((int) $ptk->jumlah_masuk, 0, ',', '.') }}
+                            Masuk {{ number_format((int) $ptk->jumlah_masuk_riwayat, 0, ',', '.') }}
                             dari {{ number_format((int) $ptk->jumlah_ptk, 0, ',', '.') }}
                         </div>
                     </div>

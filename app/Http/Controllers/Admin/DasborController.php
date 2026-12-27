@@ -10,6 +10,7 @@ use App\Models\PermintaanTenagaKerja;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 class DasborController extends Controller
@@ -41,9 +42,16 @@ class DasborController extends Controller
     {
         $now = Carbon::now();
         $closingLimit = $now->copy()->addDays(7);
-        $permintaanTenagaKerjas = $this->buildPtkFilterOptions();
-        $totalKebutuhanPtk = (int) PermintaanTenagaKerja::where('status_ptk', '!=', 'Ditolak')->sum('jumlah_ptk');
-        $totalTerpenuhiPtk = (int) PermintaanTenagaKerja::where('status_ptk', '!=', 'Ditolak')->sum('jumlah_masuk');
+        $ptks = PermintaanTenagaKerja::with(['departemen', 'divisi'])
+            ->select('id', 'departemen_id', 'divisi_id', 'posisi', 'status_ptk', 'rincian', 'jumlah_ptk', 'created_at')
+            ->withJumlahMasukRiwayat()
+            ->orderByRaw("FIELD(status_ptk, 'Proses', 'Diterima', 'Menunggu', 'Selesai', 'Ditolak')")
+            ->orderByDesc('created_at')
+            ->get();
+        $permintaanTenagaKerjas = $this->buildPtkFilterOptions($ptks);
+        $ptkDihitung = $ptks->where('status_ptk', '!=', 'Ditolak');
+        $totalKebutuhanPtk = (int) $ptkDihitung->sum('jumlah_ptk');
+        $totalTerpenuhiPtk = (int) $ptkDihitung->sum('jumlah_masuk_riwayat');
         $totalLamaran = Lamaran::count();
         $aktifBekerja = Lamaran::where('status_proses', 'Aktif Bekerja')->count();
         $lamaranBaru = Lamaran::whereIn('status_proses', self::STATUS_BELUM_DIPROSES)->count();
@@ -65,10 +73,7 @@ class DasborController extends Controller
             ->limit(5)
             ->get(['id', 'nama_lowongan', 'tanggal_berakhir']);
 
-        $recentPtk = PermintaanTenagaKerja::with(['departemen', 'divisi'])
-            ->orderByDesc('created_at')
-            ->limit(5)
-            ->get();
+        $recentPtk = $ptks->sortByDesc('created_at')->take(5)->values();
 
         $latestLamarans = Lamaran::with([
             'lowongan:id,nama_lowongan',
@@ -112,9 +117,8 @@ class DasborController extends Controller
     {
         $query = $this->dashboardLowonganQuery($request)->withCount([
             'lamaran as jumlah_lamaran',
-            'lamaran as aktif_bekerja' => function ($q) {
-                $q->where('status_proses', 'Aktif Bekerja');
-            },
+            'lamaran as aktif_bekerja' => fn ($q) => $q->where('status_proses', 'Aktif Bekerja'),
+            'lamaran as jumlah_masuk_riwayat' => fn ($q) => $q->pernahAktifBekerja(),
             'lamaran as belum_sesuai_kriteria' => function ($q) {
                 $q->whereIn('status_proses', self::STATUS_BELUM_DIPROSES);
             },
@@ -179,11 +183,11 @@ class DasborController extends Controller
             })
             ->addColumn('progress_ptk', function ($row) {
                 $kebutuhan = (int) optional($row->permintaanTenagaKerja)->jumlah_ptk;
-                $terpenuhi = (int) $row->aktif_bekerja;
+                $terpenuhi = (int) $row->jumlah_masuk_riwayat;
                 $percentage = $kebutuhan > 0 ? min(round(($terpenuhi / $kebutuhan) * 100), 100) : 0;
 
                 return "
-                    <div class='small mb-1'>{$terpenuhi}/{$kebutuhan} aktif bekerja</div>
+                    <div class='small mb-1'>{$terpenuhi}/{$kebutuhan} terpenuhi</div>
                     <div class='progress dashboard-progress'>
                         <div class='progress-bar bg-success' role='progressbar' style='width: {$percentage}%' aria-valuenow='{$percentage}' aria-valuemin='0' aria-valuemax='100'></div>
                     </div>
@@ -215,7 +219,10 @@ class DasborController extends Controller
             ->with(['lamaran' => function ($q) {
                 $q->select('id', 'loker_id', 'status_proses', 'created_at');
             }])
-            ->withCount('lamaran')
+            ->withCount([
+                'lamaran',
+                'lamaran as jumlah_masuk_riwayat' => fn ($q) => $q->pernahAktifBekerja(),
+            ])
             ->get();
 
         $lowonganIds = $lowongans->pluck('id');
@@ -337,14 +344,8 @@ class DasborController extends Controller
         return $query;
     }
 
-    private function buildPtkFilterOptions(): array
+    private function buildPtkFilterOptions(Collection $ptks): array
     {
-        $ptks = PermintaanTenagaKerja::with(['departemen', 'divisi'])
-            ->select('id', 'departemen_id', 'divisi_id', 'posisi', 'status_ptk', 'rincian')
-            ->orderByRaw("FIELD(status_ptk, 'Proses', 'Diterima', 'Menunggu', 'Selesai', 'Ditolak')")
-            ->orderByDesc('created_at')
-            ->get();
-
         $groupedPtk = $ptks->groupBy([
             function ($item) {
                 return $item->departemen_id ?: 'tanpa_departemen';
@@ -498,7 +499,10 @@ class DasborController extends Controller
         $statusSummary = $this->summarizeApplicationStatuses($lamarans);
         $totalLamaran = (int) $lowongans->sum('lamaran_count');
         $aktifBekerja = (int) $lamarans->where('status_proses', 'Aktif Bekerja')->count();
-        $uniquePtks = $lowongans->pluck('permintaanTenagaKerja')->filter()->unique('id');
+        $lowonganPtk = $lowongans->filter(fn ($lowongan) => $lowongan->permintaanTenagaKerja
+            && $lowongan->permintaanTenagaKerja->status_ptk !== 'Ditolak');
+        $terpenuhi = (int) $lowonganPtk->sum('jumlah_masuk_riwayat');
+        $uniquePtks = $lowonganPtk->pluck('permintaanTenagaKerja')->unique('id');
         $totalKebutuhan = (int) $uniquePtks->sum('jumlah_ptk');
 
         return [
@@ -521,7 +525,7 @@ class DasborController extends Controller
             'belum_diproses' => $statusSummary['Belum Diproses'],
             'tidak_lolos' => $statusSummary['Tidak Lolos'],
             'total_kebutuhan' => $totalKebutuhan,
-            'persentase_terpenuhi' => $totalKebutuhan > 0 ? round(($aktifBekerja / $totalKebutuhan) * 100, 1) : 0,
+            'persentase_terpenuhi' => $totalKebutuhan > 0 ? round(($terpenuhi / $totalKebutuhan) * 100, 1) : 0,
             'last_updated' => $now->format('d M Y H:i'),
         ];
     }

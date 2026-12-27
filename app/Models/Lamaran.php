@@ -6,6 +6,7 @@ use App\Models\Hris\Kabupaten;
 use App\Models\Hris\Kecamatan;
 use App\Models\Hris\Kelurahan;
 use App\Models\Hris\Provinsi;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -53,6 +54,11 @@ class Lamaran extends Model
     public function riwayatProsesLamaran()
     {
         return $this->hasMany(RiwayatProsesLamaran::class, 'lamaran_id');
+    }
+
+    public function scopePernahAktifBekerja(Builder $query): Builder
+    {
+        return $query->whereHas('riwayatProsesLamaran', fn ($riwayat) => $riwayat->aktifBekerja());
     }
 
     public function assessmentLinkCandidates(): HasMany
